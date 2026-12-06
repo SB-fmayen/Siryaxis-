@@ -10,3 +10,5 @@
 - Próxima tarea técnica: T04, después de verificar T03.
 
 Validación local de API y web: instalación con lockfile congelado, formato, ESLint, TypeScript, dos pruebas Jest/Supertest y compilaciones correctas. La auditoría pnpm informó una vulnerabilidad baja y cinco moderadas. El umbral de CI bloquea vulnerabilidades altas y críticas.
+
+La prueba de arranque instaló el APK de Siryaxis en Android 17 y ADB confirmó que MainActivity abrió. Gitleaks escaneó el commit inicial y no encontró secretos.
