@@ -1,0 +1,19 @@
+{
+  "name": "siryaxis",
+  "private": true,
+  "packageManager": "pnpm@11.21.0",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r --if-present test",
+    "build": "pnpm -r build",
+    "format": "prettier --write apps/api apps/web",
+    "format:check": "prettier --check apps/api apps/web"
+  },
+  "devDependencies": {
+    "prettier": "3.10.2"
+  }
+}

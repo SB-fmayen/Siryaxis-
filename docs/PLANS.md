@@ -1,0 +1,11 @@
+# Plan de trabajo
+
+El [plan de Notion](https://app.notion.com/p/42ecd10c457781e08521d43f0ad31623) mantiene el backlog, dependencias, criterios y asignaciones por ID. La [guía 02](https://app.notion.com/p/42ecd10c457781e284fdf3a0ad9eb722) define el flujo de trabajo, actualizado por la decisión de usar DEV, QA y main.
+
+| Tarea | Alcance | Modelo recomendado |
+| --- | --- | --- |
+| T02 | Verificar entorno y ejecutar una muestra en Android | GPT-6 Luna / Low |
+| T03 | Inicializar monorepo, compilaciones y CI | GPT-6.2 Sol / Medium |
+| T04 | Docker Compose con PostgreSQL/PostGIS, migraciones, health y OpenAPI | GPT-6.2 Sol / High |
+
+Para decisiones de producto, consulta el [documento maestro](https://app.notion.com/p/42ecd10c457781469edfd8c99ad56291).
