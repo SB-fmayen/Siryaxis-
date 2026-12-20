@@ -1,0 +1,22 @@
+name: siryaxis
+services:
+  db:
+    image: postgis/postgis:17-3.7@sha256:09c7e577b69120e6895815344fde4ab2dbf985e499175354c36806dd36a26d28
+    environment:
+      POSTGRES_DB: siryaxis
+      POSTGRES_USER: siryaxis_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?Genera .env con scripts/init-local-db.mjs}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Genera .env con scripts/init-local-db.mjs}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./infra/db/20-siryaxis.sql:/docker-entrypoint-initdb.d/20-siryaxis.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U siryaxis_owner -d siryaxis"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  db-data:

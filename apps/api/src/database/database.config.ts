@@ -1,0 +1,43 @@
+import type { DataSourceOptions } from "typeorm";
+import { InitialSchema1797768000000 } from "./migrations/1797768000000-initial-schema.js";
+
+type DatabaseRole = "app" | "owner";
+
+export function databaseOptions(role: DatabaseRole): DataSourceOptions {
+  const port = Number(process.env.DB_PORT ?? 5432);
+  const passwordKey = role === "app" ? "DB_APP_PASSWORD" : "DB_OWNER_PASSWORD";
+  const password = process.env[passwordKey];
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("DB_PORT debe ser un entero entre 1 y 65535");
+  }
+  if (!password || !/^[a-f0-9]{64}$/i.test(password)) {
+    throw new Error(
+      `${passwordKey} debe ser una clave hexadecimal de 64 caracteres`,
+    );
+  }
+  if (process.env.DB_APP_PASSWORD === process.env.DB_OWNER_PASSWORD) {
+    throw new Error(
+      "Las credenciales de aplicación y propietario deben ser distintas",
+    );
+  }
+
+  return {
+    type: "postgres",
+    host: "127.0.0.1",
+    port,
+    username: role === "app" ? "siryaxis_app" : "siryaxis_owner",
+    password,
+    database: "siryaxis",
+    schema: "public",
+    synchronize: false,
+    migrationsRun: false,
+    installExtensions: false,
+    migrations: [InitialSchema1797768000000],
+    migrationsTransactionMode: "all",
+    connectTimeoutMS: 2000,
+    poolSize: 5,
+    logging: false,
+    poolErrorHandler: () => console.warn("Conexión PostgreSQL interrumpida"),
+    extra: { statement_timeout: 5000, query_timeout: 6000 },
+  };
+}

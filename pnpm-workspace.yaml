@@ -5,5 +5,6 @@ packages:
 
 allowBuilds:
   "@parcel/watcher": false
+  "@scarf/scarf": false
   sharp: false
   unrs-resolver: false
