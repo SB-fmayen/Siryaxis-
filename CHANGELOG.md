@@ -5,3 +5,4 @@
 - T03. Base del monorepo con API, web y app Flutter, dependencias fijadas y controles de CI.
 - Se documentó la promoción DEV → QA → main (PRD).
 - T04. PostgreSQL 17/PostGIS con Docker Compose, migración inicial TypeORM, cuenta de API limitada, health, Swagger y contrato OpenAPI. CI incluye pruebas de integración espacial y transacciones.
+- T05. Prototipo navegable en web y Flutter con directorio por municipio, filtros, perfil, borrador de solicitud, estados de carga/error/vacío y modo proveedor de demostración.

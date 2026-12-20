@@ -7,5 +7,7 @@ El [plan de Notion](https://app.notion.com/p/42ecd10c457781e08521d43f0ad31623) m
 | T02 | Verificar entorno y ejecutar una muestra en Android | GPT-6 Luna / Low |
 | T03 | Inicializar monorepo, compilaciones y CI | GPT-6.2 Sol / Medium |
 | T04 | Docker Compose con PostgreSQL/PostGIS, migraciones, health y OpenAPI | GPT-6.2 Sol / High |
+| T05 | Prototipo navegable web y móvil, estados de UI y accesibilidad | GPT-6.2 Sol / Medium |
+| T06 | Autenticación, sesiones, roles y validación de tokens | GPT-6.2 Astra / High |
 
 Para decisiones de producto, consulta el [documento maestro](https://app.notion.com/p/42ecd10c457781469edfd8c99ad56291).

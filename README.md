@@ -18,6 +18,8 @@ En otra terminal, ejecuta `pnpm --filter @siryaxis/web dev`. La API escucha en `
 
 Consulta [infraestructura local](infra/README.md) para el manejo de credenciales, puertos y base de datos.
 
+El [prototipo T05](docs/ui/PROTOTYPE.md) de web y Flutter permite explorar servicios por municipio y simular un borrador con datos ficticios.
+
 ## Verificación
 
 En la raíz ejecuta `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm test` y `pnpm build`. Con PostgreSQL local iniciado, ejecuta `pnpm --filter @siryaxis/api test:db`. En `apps/mobile` ejecuta `flutter analyze`, `flutter test` y `flutter build apk --debug`.
