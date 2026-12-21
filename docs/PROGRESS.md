@@ -44,3 +44,10 @@ La prueba de arranque instaló el APK de Siryaxis en Android 17 y ADB confirmó 
 - `flutter pub get --enforce-lockfile`, `dart format lib test`, `flutter analyze --no-pub`, `flutter test --no-pub` (dos pruebas, cobertura y recorrido con error/reintento) y `flutter build apk --debug --no-pub`: correctos. La prueba a 390×844 detectó un desbordamiento de la cabecera que se corrigió; regresión aprobada. APK instalado en `emulator-5554`, MainActivity iniciada y pantalla inspeccionada; la última revisión de los estados fue validada por prueba de widget y recompilación.
 - Prototipo técnico local listo para revisión. T01 mantiene pendientes la validación comercial, marca y entrevistas; accesibilidad completa y pruebas con usuarios siguen en el plan. Autenticación, permisos reales y datos de negocio corresponden a tareas posteriores.
 - Próximo paso: CI de DEV y promoción del SHA a QA/main. T06 requiere GPT-6.2 Astra / High / Standard.
+
+## T02-S — Revisión previa a T06
+
+- GPT-6.2 Astra. Al preparar T06 sobre `1c69e56` se identificó la dependencia explícita T02-S en el plan oficial. T02-S y T01 figuran pendientes.
+- Se contrastaron plan, PRD, ADR, permisos SQL, endpoints y versiones del repositorio. El [documento de revisión](security/T02-S.md) recoge inventario, límites de confianza, matriz de permisos, STRIDE y opciones de sesión para el piloto. Los controles descritos son propuestas, no resultados de pruebas de autenticación.
+- Estado: revisión humana pendiente antes de decidir los controles de T06. Cambio documental sin modificación del comportamiento de la API.
+- Revisión posterior: Siriaco autorizó el piloto local con la política descrita en T02-S. La aprobación se limita a ese entorno.
