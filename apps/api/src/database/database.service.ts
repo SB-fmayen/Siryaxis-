@@ -21,7 +21,7 @@ export class DatabaseService implements OnModuleDestroy {
     }
   }
 
-  private async connect(): Promise<DataSource> {
+  async connect(): Promise<DataSource> {
     if (this.connecting) return this.connecting;
     if (this.dataSource.isInitialized) return this.dataSource;
     this.connecting = this.dataSource.initialize().finally(() => {

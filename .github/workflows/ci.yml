@@ -32,6 +32,14 @@ jobs:
           node scripts/init-local-db.mjs
           docker compose up -d --wait db
       - run: pnpm --filter @siryaxis/api test:db
+      - name: Validar identidad y sesiones con Firebase Auth Emulator
+        env:
+          NODE_ENV: test
+        shell: bash
+        run: |
+          set -o pipefail
+          npm exec --yes --package=firebase-tools@16.0.1 -- firebase emulators:exec --only auth --project demo-siryaxis --log-verbosity QUIET 'node --env-file=.env --test apps/api/test/auth.pilot.mjs' 2>&1 |
+            awk '/^(✔|✖|ℹ (tests|pass|fail)|# (tests|pass|fail)|ok [0-9]+|not ok [0-9]+|TAP version)/ {print}'
       - run: pnpm build
       - run: pnpm audit --audit-level high
 

@@ -51,3 +51,13 @@ La prueba de arranque instaló el APK de Siryaxis en Android 17 y ADB confirmó 
 - Se contrastaron plan, PRD, ADR, permisos SQL, endpoints y versiones del repositorio. El [documento de revisión](security/T02-S.md) recoge inventario, límites de confianza, matriz de permisos, STRIDE y opciones de sesión para el piloto. Los controles descritos son propuestas, no resultados de pruebas de autenticación.
 - Estado: revisión humana pendiente antes de decidir los controles de T06. Cambio documental sin modificación del comportamiento de la API.
 - Revisión posterior: Siriaco autorizó el piloto local con la política descrita en T02-S. La aprobación se limita a ese entorno.
+
+## T06 — Piloto local de identidad y sesiones
+
+21 de diciembre de 2026. Codex retomó el piloto sobre la decisión T02-S. Modelo recomendado por el plan: GPT-6.2 Astra / High / Standard. Alcance aprobado: Firebase Auth Emulator con el proyecto demo-siryaxis y PostgreSQL local. La guía de arranque está en [LOCAL_SETUP.md](LOCAL_SETUP.md).
+
+- El servidor valida las credenciales mediante Firebase Admin 14.7.0 (Apache-2.0), con comprobaciones de proyecto, emisor, vigencia y revocación. El CLI de prueba usa firebase-tools 16.0.1 (MIT). El piloto exige loopback y un entorno de desarrollo o pruebas.
+- Alta idempotente con rol cliente, versión de términos y hora de aceptación en PostgreSQL. Cookie web protegida de 24 horas y token de identidad para clientes móviles. El cierre global deja sin acceso a las sesiones anteriores. Se actualizaron la migración, OpenAPI 1.1 y CI.
+- Pasaron instalación con lockfile congelado, generación del contrato, formato, lint, tipado y compilaciones. Pasaron ocho pruebas API, dos web, tres de PostgreSQL/PostGIS y el recorrido integrado con el emulador. Este último cubre verificación de correo, recuperación, teléfono +502 simulado, código incorrecto, alta concurrente, denegación de rol, expiración, origen de la solicitud, suspensión y revocación.
+- Chrome local: alta, recarga de página conservando la cookie, cierre global y nuevo ingreso con la misma cuenta sintética. La prueba retiró su fila en PostgreSQL. `pnpm audit --audit-level high` terminó correctamente con un aviso bajo y cuatro moderados.
+- T06-S conserva pendientes los límites de abuso OTP del proveedor y MFA administrativo. El [emulador oficial](https://firebase.google.com/docs/emulator-suite/connect_auth#rate_limiting_anti-abuse) no replica las cuotas de producción. El piloto solo admite clientes. La designación de responsables, entrega real de SMS, revisión de términos definitivos y uso de datos reales requieren sus decisiones correspondientes. T07 depende de T04 y recomienda GPT-6.2 Sol / Medium / Standard.

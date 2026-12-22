@@ -4,7 +4,12 @@ import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 export function createOpenApiDocument(app: INestApplication) {
   return SwaggerModule.createDocument(
     app,
-    new DocumentBuilder().setTitle("Siryaxis API").setVersion("1.0.0").build(),
+    new DocumentBuilder()
+      .setTitle("Siryaxis API")
+      .setVersion("1.1.0")
+      .addBearerAuth()
+      .addCookieAuth("__Host-siryaxis", undefined, "__Host-siryaxis")
+      .build(),
   );
 }
 

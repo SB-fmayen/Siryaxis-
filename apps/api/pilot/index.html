@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es-GT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Acceso de prueba · Siryaxis</title>
+    <script type="module" src="./session.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Acceso de prueba</h1>
+      <p>
+        Usa un correo ficticio que termine en @example.invalid y una contraseña
+        exclusiva del piloto.
+      </p>
+      <form id="access" autocomplete="off">
+        <p>
+          <label
+            >Correo ficticio <input name="email" type="email" required
+          /></label>
+        </p>
+        <p>
+          <label
+            >Contraseña de prueba
+            <input name="password" type="password" minlength="8" required
+          /></label>
+        </p>
+        <p>
+          <label
+            ><input name="terms" type="checkbox" /> Para crear mi cuenta, acepto
+            los términos demo-v1. Usaré solo datos ficticios en este piloto
+            local.</label
+          >
+        </p>
+        <button value="login">Iniciar sesión</button>
+        <button value="register">Crear cuenta de cliente</button>
+      </form>
+      <p>
+        <button id="logout" hidden>
+          Cerrar sesión en todos mis dispositivos
+        </button>
+      </p>
+      <p role="status" id="status"></p>
+    </main>
+  </body>
+</html>

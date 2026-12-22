@@ -6,3 +6,4 @@
 - Se documentó la promoción DEV → QA → main (PRD).
 - T04. PostgreSQL 17/PostGIS con Docker Compose, migración inicial TypeORM, cuenta de API limitada, health, Swagger y contrato OpenAPI. CI incluye pruebas de integración espacial y transacciones.
 - T05. Prototipo navegable en web y Flutter con directorio por municipio, filtros, perfil, borrador de solicitud, estados de carga/error/vacío y modo proveedor de demostración.
+- T06. Piloto de identidad local con alta de cliente, aceptación de términos, verificación de correo y teléfono simulados, consulta de sesión y cierre global. Pruebas con Firebase Auth Emulator y PostgreSQL en CI.

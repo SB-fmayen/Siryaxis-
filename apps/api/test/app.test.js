@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import { AppModule } from "../dist/app.module.js";
 import { configureOpenApi, createOpenApiDocument } from "../dist/openapi.js";
 import { databaseOptions } from "../dist/database/database.config.js";
+import { pilotEnabled } from "../dist/auth/identity.service.js";
 describe("API inicial", () => {
   let app;
 
@@ -96,6 +97,31 @@ describe("API inicial", () => {
     } finally {
       await productionApp.close();
       process.env.NODE_ENV = "development";
+    }
+  });
+
+  it("el emulador local exige proyecto, entorno y host compatibles", () => {
+    const previous = process.env;
+    process.env = {
+      ...previous,
+      NODE_ENV: "test",
+      FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
+      GCLOUD_PROJECT: "demo-siryaxis",
+    };
+    try {
+      expect(pilotEnabled()).toBe(true);
+      process.env.GCLOUD_PROJECT = "otro-proyecto";
+      expect(pilotEnabled).toThrow();
+      delete process.env.GCLOUD_PROJECT;
+      process.env.NODE_ENV = "production";
+      expect(pilotEnabled).toThrow();
+      process.env.NODE_ENV = "test";
+      process.env.FIREBASE_AUTH_EMULATOR_HOST = "example.invalid:9099";
+      expect(pilotEnabled).toThrow();
+      delete process.env.FIREBASE_AUTH_EMULATOR_HOST;
+      expect(pilotEnabled()).toBe(false);
+    } finally {
+      process.env = previous;
     }
   });
 });
