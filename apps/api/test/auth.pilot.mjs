@@ -46,6 +46,7 @@ test("la edición del catálogo exige cuenta activa, permiso vigente y MFA", asy
   });
   const owner = new DataSource(databaseOptions("owner"));
   let uid;
+  const categorySlug = "test-" + randomUUID();
   try {
     await owner.initialize();
     await owner.runMigrations();
@@ -56,6 +57,23 @@ test("la edición del catálogo exige cuenta activa, permiso vigente y MFA", asy
     const access = async (req, expected) =>
       assert.equal((await req).status, expected);
     await access(permission(), 401);
+    const admin = "/api/v1/admin/categories";
+    const categoryInput = {
+      name: "Categoría sintética",
+      slug: categorySlug,
+      risk: "medio",
+      active: true,
+    };
+    await access(api.post(admin).send(categoryInput), 401);
+    const visible = async () => {
+      const res = await api.get("/api/v1/categories");
+      assert.equal(res.status, 200);
+      return res.body;
+    };
+    const seed = await visible();
+    for (const slug of ["plomeria", "limpieza", "reparacion"])
+      assert.ok(seed.some((c) => c.slug === slug));
+    assert.ok(!seed.some((c) => c.slug === "electricidad"));
     const email = "mfa-" + randomUUID() + "@example.invalid";
     const creds = {
       email,
@@ -89,6 +107,10 @@ test("la edición del catálogo exige cuenta activa, permiso vigente y MFA", asy
       );
     await setPermission(true);
     await access(permission().set("Authorization", firstFactor), 403);
+    await access(
+      api.post(admin).set("Authorization", firstFactor).send(categoryInput),
+      403,
+    );
     await setPermission(false);
     const phoneNumber = "+50255550124";
     const enrollment = await identityRequest(
@@ -150,14 +172,126 @@ test("la edición del catálogo exige cuenta activa, permiso vigente y MFA", asy
     const browser = () =>
       permission().set("Cookie", "__Host-siryaxis=" + cookie);
     await access(mobile(), 403);
+    const bearer = "Bearer " + completed.idToken;
+    const browserCookie = "__Host-siryaxis=" + cookie;
+    await access(api.get(admin).set("Authorization", bearer), 403);
+    await access(
+      api.post(admin).set("Authorization", bearer).send(categoryInput),
+      403,
+    );
     await setPermission(true);
     await access(mobile(), 204);
     await access(browser(), 204);
+    const adminList = await api.get(admin).set("Authorization", bearer);
+    assert.equal(adminList.status, 200);
+    assert.ok(
+      adminList.body.some(
+        (c) => c.slug === "electricidad" && c.risk === "alto" && !c.active,
+      ),
+    );
+    await access(
+      api
+        .post(admin)
+        .set("Authorization", bearer)
+        .send({ ...categoryInput, active: true, risk: "alto" }),
+      400,
+    );
+    await access(
+      api
+        .post(admin)
+        .set("Authorization", bearer)
+        .send({ ...categoryInput, role: "admin" }),
+      400,
+    );
+    await access(
+      api.post(admin).set("Cookie", browserCookie).send(categoryInput),
+      403,
+    );
+    const createdCategory = await api
+      .post(admin)
+      .set("Cookie", browserCookie)
+      .set("Origin", origin)
+      .set("X-Siryaxis-Request", "session")
+      .send(categoryInput);
+    assert.equal(createdCategory.status, 201);
+    const categoryId = createdCategory.body.id;
+    const categoryPath = admin + "/" + categoryId;
+    await access(
+      api.post(admin).set("Authorization", bearer).send(categoryInput),
+      409,
+    );
+    const serviceInput = {
+      name: "Servicio sintético",
+      slug: "prueba",
+      risk: "bajo",
+      active: true,
+    };
+    const createdService = await api
+      .post(categoryPath + "/services")
+      .set("Authorization", bearer)
+      .send(serviceInput);
+    assert.equal(createdService.status, 201);
+    const serviceId = createdService.body.id;
+    const servicePath = categoryPath + "/services/" + serviceId;
+    await access(
+      api
+        .post(categoryPath + "/services")
+        .set("Authorization", bearer)
+        .send(serviceInput),
+      409,
+    );
+    await access(
+      api
+        .post(admin + "/" + randomUUID() + "/services")
+        .set("Authorization", bearer)
+        .send(serviceInput),
+      404,
+    );
+    await access(
+      api
+        .put(admin + "/" + randomUUID() + "/services/" + serviceId)
+        .set("Authorization", bearer)
+        .send(serviceInput),
+      404,
+    );
+    await access(
+      api
+        .put(categoryPath)
+        .set("Authorization", bearer)
+        .send({ ...categoryInput, name: "Categoría actualizada" }),
+      200,
+    );
+    await access(
+      api
+        .put(servicePath)
+        .set("Authorization", bearer)
+        .send({ ...serviceInput, name: "Servicio actualizado" }),
+      200,
+    );
+    const afterUpdate = (await visible()).find((c) => c.id === categoryId);
+    assert.equal(afterUpdate.name, "Categoría actualizada");
+    assert.equal(afterUpdate.services[0].name, "Servicio actualizado");
+    await access(api.delete(servicePath).set("Authorization", bearer), 204);
+    assert.equal(
+      (await visible()).find((c) => c.id === categoryId).services.length,
+      0,
+    );
+    await access(
+      api.put(servicePath).set("Authorization", bearer).send(serviceInput),
+      200,
+    );
+    await access(api.delete(categoryPath).set("Authorization", bearer), 204);
+    assert.ok(!(await visible()).some((c) => c.id === categoryId));
+    await access(
+      api.put(categoryPath).set("Authorization", bearer).send(categoryInput),
+      200,
+    );
     await owner.query(
       "UPDATE siryaxis.client_account SET status='suspendida' WHERE uid=$1",
       [uid],
     );
     await access(browser(), 403);
+    await access(api.delete(categoryPath).set("Authorization", bearer), 403);
     await owner.query(
       "UPDATE siryaxis.client_account SET status='activa' WHERE uid=$1",
       [uid],
@@ -165,12 +299,54 @@ test("la edición del catálogo exige cuenta activa, permiso vigente y MFA", asy
     await setPermission(false);
     await access(browser(), 403);
     await access(mobile(), 403);
+    await access(
+      api
+        .put(servicePath)
+        .set("Authorization", bearer)
+        .send({ ...serviceInput, active: false }),
+      403,
+    );
+    assert.ok(
+      (await visible())
+        .find((c) => c.id === categoryId)
+        .services.some((s) => s.id === serviceId),
+    );
+    const [audit] = await owner.query(
+      "SELECT count(*)::int AS total FROM siryaxis.catalog_change WHERE actor_uid=$1 AND entity_id IN ($2,$3)",
+      [uid, categoryId, serviceId],
+    );
+    assert.equal(audit.total, 8);
+    const [auditPermissions] = await owner.query(`
+      SELECT
+        has_table_privilege('siryaxis_app','siryaxis.catalog_change','UPDATE') AS audit_update,
+        has_table_privilege('siryaxis_app','siryaxis.catalog_change','DELETE') AS audit_delete,
+        has_table_privilege('siryaxis_app','siryaxis.category','DELETE') AS category_delete,
+        has_table_privilege('siryaxis_app','siryaxis.service','DELETE') AS service_delete
+    `);
+    assert.deepEqual(auditPermissions, {
+      audit_update: false,
+      audit_delete: false,
+      category_delete: false,
+      service_delete: false,
+    });
   } finally {
     try {
-      if (uid)
+      if (uid) {
+        await owner.query(
+          "DELETE FROM siryaxis.catalog_change WHERE actor_uid=$1",
+          [uid],
+        );
+        await owner.query(
+          "DELETE FROM siryaxis.service WHERE category_id IN (SELECT id FROM siryaxis.category WHERE slug=$1)",
+          [categorySlug],
+        );
+        await owner.query("DELETE FROM siryaxis.category WHERE slug=$1", [
+          categorySlug,
+        ]);
         await owner.query("DELETE FROM siryaxis.client_account WHERE uid=$1", [
           uid,
         ]);
+      }
     } finally {
       await app.close();
       if (owner.isInitialized) await owner.destroy();

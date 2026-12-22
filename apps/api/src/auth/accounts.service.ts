@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import type { DecodedIdToken } from "firebase-admin/auth";
+import type { EntityManager } from "typeorm";
 import { DatabaseService } from "../database/database.service.js";
 
 export const TERMS = "demo-v1";
@@ -34,11 +35,15 @@ export class AccountsService {
       [uid, TERMS],
     );
   }
-  private async activeAccount(user: DecodedIdToken) {
-    const [row] = await this.query<Account[]>(
-      "SELECT role,status,terms_version,logout_epoch,catalog_editor FROM siryaxis.client_account WHERE uid=$1",
-      [user.uid],
-    );
+  private async activeAccount(
+    user: DecodedIdToken,
+    transaction?: EntityManager,
+  ) {
+    const sql =
+      "SELECT role,status,terms_version,logout_epoch,catalog_editor FROM siryaxis.client_account WHERE uid=$1";
+    const [row] = transaction
+      ? await transaction.query<Account[]>(sql + " FOR SHARE", [user.uid])
+      : await this.query<Account[]>(sql, [user.uid]);
     if (!row || row.status !== "activa" || row.role !== "cliente")
       throw new ForbiddenException();
     if (user.auth_time <= Number(row.logout_epoch))
@@ -46,8 +51,11 @@ export class AccountsService {
     return row;
   }
 
-  async requireCatalogEditor(user: DecodedIdToken): Promise<void> {
-    const row = await this.activeAccount(user);
+  async requireCatalogEditor(
+    user: DecodedIdToken,
+    transaction?: EntityManager,
+  ): Promise<void> {
+    const row = await this.activeAccount(user, transaction);
     if (!row.catalog_editor || user.firebase?.sign_in_second_factor !== "phone")
       throw new ForbiddenException();
   }

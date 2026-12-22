@@ -11,5 +11,7 @@ El [plan de Notion](https://app.notion.com/p/42ecd10c457781e08521d43f0ad31623) m
 | T06 | Autenticación, sesiones, roles y validación de tokens | GPT-6.2 Astra / High |
 | T06-S | Validación de OTP, revocación, roles y MFA administrativo | GPT-6.2 Astra / High |
 | T07 | Catálogo oficial de departamentos y municipios, importación idempotente y consultas | GPT-6.2 Sol / Medium |
+| T08 | Catálogo de servicios por categoría, riesgo, activación y autorización de operador | GPT-6.2 Sol / Medium |
+| T09 | Interfaz web y móvil con identidad, catálogo y selector municipal | GPT-6.2 Sol / Medium |
 
 Para decisiones de producto, consulta el [documento maestro](https://app.notion.com/p/42ecd10c457781469edfd8c99ad56291).

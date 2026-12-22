@@ -30,3 +30,7 @@ El emulador escucha en el puerto 9099 y pierde sus identidades al salir. Postgre
 $env:NODE_ENV = 'test'
 npm.cmd exec --yes --package=firebase-tools@16.0.1 -- firebase emulators:exec --only auth --project demo-siryaxis --log-verbosity QUIET 'node --env-file=.env --test apps/api/test/auth.pilot.mjs'
 ```
+
+### Proyecto Firebase real
+
+Siriaco informó que creó un proyecto con plan Blaze, autenticación por correo/contraseña, teléfono y Google habilitadas, y una cuota mostrada de 1 000 SMS diarios. El entorno, MFA administrativo y registro de aplicaciones web/Android/iOS siguen pendientes de revisión. La configuración técnica se verificará antes de conectar el proyecto real, incluida facturación, límites de abuso, IAM y autorización de aplicaciones. El desarrollo sigue utilizando el proyecto `demo-siryaxis` de Firebase Emulator.
