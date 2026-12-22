@@ -18,6 +18,8 @@ En otra terminal, ejecuta `pnpm --filter @siryaxis/web dev`. La API escucha en `
 
 Consulta [infraestructura local](infra/README.md) para el manejo de credenciales, puertos y base de datos.
 
+El [catálogo territorial T07](docs/geography/INE.md) documenta la fuente oficial, códigos y consultas de departamentos y municipios.
+
 El [prototipo T05](docs/ui/PROTOTYPE.md) de web y Flutter permite explorar servicios por municipio y simular un borrador con datos ficticios.
 
 ## Verificación

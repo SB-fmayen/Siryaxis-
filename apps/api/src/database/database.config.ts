@@ -1,6 +1,7 @@
 import type { DataSourceOptions } from "typeorm";
 import { ClientAccounts1797768001000 } from "./migrations/1797768001000-client-accounts.js";
 import { InitialSchema1797768000000 } from "./migrations/1797768000000-initial-schema.js";
+import { Geography1797768002000 } from "./migrations/1797768002000-geography.js";
 
 type DatabaseRole = "app" | "owner";
 
@@ -33,7 +34,11 @@ export function databaseOptions(role: DatabaseRole): DataSourceOptions {
     synchronize: false,
     migrationsRun: false,
     installExtensions: false,
-    migrations: [InitialSchema1797768000000, ClientAccounts1797768001000],
+    migrations: [
+      InitialSchema1797768000000,
+      ClientAccounts1797768001000,
+      Geography1797768002000,
+    ],
     migrationsTransactionMode: "all",
     connectTimeoutMS: 2000,
     poolSize: 5,

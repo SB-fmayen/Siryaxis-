@@ -5,9 +5,21 @@ import { IdentityService } from "./auth/identity.service.js";
 import { AppController } from "./app.controller.js";
 import { DatabaseService } from "./database/database.service.js";
 import { HealthController } from "./health.controller.js";
+import { GeographyController } from "./geography/geography.controller.js";
+import { GeographyService } from "./geography/geography.service.js";
 
 @Module({
-  controllers: [AppController, HealthController, AuthController],
-  providers: [DatabaseService, AccountsService, IdentityService],
+  controllers: [
+    AppController,
+    HealthController,
+    AuthController,
+    GeographyController,
+  ],
+  providers: [
+    DatabaseService,
+    AccountsService,
+    IdentityService,
+    GeographyService,
+  ],
 })
 export class AppModule {}

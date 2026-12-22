@@ -50,6 +50,16 @@ describe("API inicial", () => {
     }
   });
 
+  it("el catálogo territorial responde 503 sin base y valida el filtro antes de consultar", async () => {
+    await request(app.getHttpServer()).get("/api/v1/departments").expect(503);
+    await request(app.getHttpServer())
+      .get("/api/v1/municipalities?departmentCode=01")
+      .expect(503);
+    await request(app.getHttpServer())
+      .get("/api/v1/municipalities?departmentCode=1")
+      .expect(400);
+  });
+
   it("el contrato versionado coincide con el documento de Swagger", async () => {
     const expected = JSON.parse(
       await readFile(

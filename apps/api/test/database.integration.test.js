@@ -4,6 +4,7 @@ import request from "supertest";
 import { DataSource } from "typeorm";
 import { AppModule } from "../dist/app.module.js";
 import { databaseOptions } from "../dist/database/database.config.js";
+import { seedCatalog, validateCatalog } from "../dist/geography/catalog.js";
 
 describe("PostgreSQL/PostGIS local", () => {
   let owner;
@@ -81,6 +82,90 @@ describe("PostgreSQL/PostGIS local", () => {
       await runner.rollbackTransaction();
       await runner.release();
     }
+  });
+
+  it("importa el catálogo completo y conserva los códigos originales al repetir el seed", async () => {
+    const api = request(app.getHttpServer());
+    const departments = (await api.get("/api/v1/departments").expect(200)).body;
+    const municipalities = (await api.get("/api/v1/municipalities").expect(200))
+      .body;
+    expect(departments).toHaveLength(22);
+    expect(municipalities).toHaveLength(340);
+    expect(departments[0]).toEqual({ code: "01", name: "Guatemala" });
+    expect(municipalities).toContainEqual({
+      code: "0135",
+      name: "Amatitlán",
+      departmentCode: "01",
+    });
+    expect(
+      municipalities.every(
+        (m) =>
+          departments.some((d) => d.code === m.departmentCode) &&
+          m.code.startsWith(m.departmentCode),
+      ),
+    ).toBe(true);
+    expect(new Set(municipalities.map((m) => m.code)).size).toBe(340);
+    expect(
+      (await api.get("/api/v1/municipalities?departmentCode=01").expect(200))
+        .body,
+    ).toEqual(municipalities.filter((m) => m.departmentCode === "01"));
+    for (const invalid of ["1", "00", "23", "01%27", "01&departmentCode=02"]) {
+      await api
+        .get("/api/v1/municipalities?departmentCode=" + invalid)
+        .expect(400);
+    }
+    expect(() =>
+      validateCatalog({
+        departments,
+        municipalities: [...municipalities, municipalities[0]],
+      }),
+    ).toThrow(/duplicado/);
+    expect(() =>
+      validateCatalog({
+        departments,
+        municipalities: [
+          { ...municipalities[0], departmentCode: "99" },
+          ...municipalities.slice(1),
+        ],
+      }),
+    ).toThrow(/sin departamento/);
+    const runner = owner.createQueryRunner();
+    await runner.connect();
+    await runner.startTransaction();
+    try {
+      await seedCatalog(runner);
+      await seedCatalog(runner);
+      await runner.commitTransaction();
+    } finally {
+      if (runner.isTransactionActive) await runner.rollbackTransaction();
+      await runner.release();
+    }
+    expect((await api.get("/api/v1/municipalities").expect(200)).body).toEqual(
+      municipalities,
+    );
+    expect((await api.get("/api/v1/departments").expect(200)).body).toEqual(
+      departments,
+    );
+  });
+
+  it("la base rechaza duplicados, municipios huérfanos y escrituras de la cuenta de API", async () => {
+    await expect(
+      owner.query(
+        "INSERT INTO siryaxis.municipality(code,name,department_code) VALUES ($1,$2,$3)",
+        ["0101", "Duplicado de prueba", "01"],
+      ),
+    ).rejects.toMatchObject({ code: "23505" });
+    await expect(
+      owner.query(
+        "INSERT INTO siryaxis.municipality(code,name,department_code) VALUES ($1,$2,$3)",
+        ["0099", "Huérfano de prueba", "00"],
+      ),
+    ).rejects.toMatchObject({ code: "23503" });
+    await expect(
+      runtime.query("UPDATE siryaxis.department SET name=name WHERE code=$1", [
+        "01",
+      ]),
+    ).rejects.toMatchObject({ code: "42501" });
   });
 
   it("una transacción espacial se revierte sin conservar datos", async () => {
