@@ -38,10 +38,24 @@ async function message(collection, match) {
   assert.ok(record, "Mensaje de demostración disponible");
   return record;
 }
-test("el segundo factor simulado completa el ingreso de una identidad sin privilegios", async () => {
+test("la edición del catálogo exige cuenta activa, permiso vigente y MFA", async () => {
   assert.equal(pilotEnabled(), true);
-  const identity = new IdentityService();
+  const app = await NestFactory.create(AppModule, {
+    logger: false,
+    abortOnError: false,
+  });
+  const owner = new DataSource(databaseOptions("owner"));
+  let uid;
   try {
+    await owner.initialize();
+    await owner.runMigrations();
+    await app.init();
+    const identity = app.get(IdentityService);
+    const api = request(app.getHttpServer());
+    const permission = () => api.get("/api/v1/auth/permissions/catalog-edit");
+    const access = async (req, expected) =>
+      assert.equal((await req).status, expected);
+    await access(permission(), 401);
     const email = "mfa-" + randomUUID() + "@example.invalid";
     const creds = {
       email,
@@ -49,6 +63,7 @@ test("el segundo factor simulado completa el ingreso de una identidad sin privil
       returnSecureToken: true,
     };
     const created = await post("signUp", creds);
+    uid = created.localId;
     await post("sendOobCode", {
       requestType: "VERIFY_EMAIL",
       idToken: created.idToken,
@@ -59,6 +74,22 @@ test("el segundo factor simulado completa el ingreso de una identidad sin privil
     );
     await post("update", { oobCode: verification.oobCode });
     const { idToken } = await post("signInWithPassword", creds);
+    const firstFactor = "Bearer " + idToken;
+    await access(
+      api
+        .post("/api/v1/auth/register")
+        .set("Authorization", firstFactor)
+        .send({ termsVersion: "demo-v1" }),
+      200,
+    );
+    const setPermission = (value) =>
+      owner.query(
+        "UPDATE siryaxis.client_account SET catalog_editor=$1 WHERE uid=$2",
+        [value, uid],
+      );
+    await setPermission(true);
+    await access(permission().set("Authorization", firstFactor), 403);
+    await setPermission(false);
     const phoneNumber = "+50255550124";
     const enrollment = await identityRequest(
       "v2/accounts/mfaEnrollment:start",
@@ -114,8 +145,36 @@ test("el segundo factor simulado completa el ingreso de una identidad sin privil
     const webSession = await identity.verify(cookie, true);
     assert.ok(webSession.uid === created.localId);
     assert.equal(webSession.firebase.sign_in_second_factor, "phone");
+    const mobile = () =>
+      permission().set("Authorization", "Bearer " + completed.idToken);
+    const browser = () =>
+      permission().set("Cookie", "__Host-siryaxis=" + cookie);
+    await access(mobile(), 403);
+    await setPermission(true);
+    await access(mobile(), 204);
+    await access(browser(), 204);
+    await owner.query(
+      "UPDATE siryaxis.client_account SET status='suspendida' WHERE uid=$1",
+      [uid],
+    );
+    await access(browser(), 403);
+    await owner.query(
+      "UPDATE siryaxis.client_account SET status='activa' WHERE uid=$1",
+      [uid],
+    );
+    await setPermission(false);
+    await access(browser(), 403);
+    await access(mobile(), 403);
   } finally {
-    await identity.onModuleDestroy();
+    try {
+      if (uid)
+        await owner.query("DELETE FROM siryaxis.client_account WHERE uid=$1", [
+          uid,
+        ]);
+    } finally {
+      await app.close();
+      if (owner.isInitialized) await owner.destroy();
+    }
   }
 });
 test("piloto local: identidad, recuperación, aceptación, sesiones, suspensión y cierre global", async () => {
@@ -130,12 +189,16 @@ test("piloto local: identidad, recuperación, aceptación, sesiones, suspensión
     await owner.runMigrations();
     const [permissions] = await owner.query(`
       SELECT
+        has_column_privilege('siryaxis_app', 'siryaxis.client_account', 'catalog_editor', 'INSERT') AS insert_editor,
+        has_column_privilege('siryaxis_app', 'siryaxis.client_account', 'catalog_editor', 'UPDATE') AS update_editor,
         has_column_privilege('siryaxis_app', 'siryaxis.client_account', 'role', 'INSERT') AS insert_role,
         has_column_privilege('siryaxis_app', 'siryaxis.client_account', 'role', 'UPDATE') AS update_role,
         has_column_privilege('siryaxis_app', 'siryaxis.client_account', 'status', 'UPDATE') AS update_status
     `);
     assert.deepEqual(permissions, {
       insert_role: false,
+      insert_editor: false,
+      update_editor: false,
       update_role: false,
       update_status: false,
     });

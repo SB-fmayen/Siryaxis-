@@ -8,3 +8,4 @@
 - T05. Prototipo navegable en web y Flutter con directorio por municipio, filtros, perfil, borrador de solicitud, estados de carga/error/vacío y modo proveedor de demostración.
 - T06. Piloto de identidad local con alta de cliente, aceptación de términos, verificación de correo y teléfono simulados, consulta de sesión y cierre global. Pruebas con Firebase Auth Emulator y PostgreSQL en CI.
 - T07. Catálogo territorial de 22 departamentos y 340 municipios del INE, con versión, checksum, migración idempotente y consultas públicas.
+- T06-S. La API permite consultar el permiso de edición del catálogo y lo comprueba en el servidor con cuenta activa, autorización vigente y MFA del piloto.

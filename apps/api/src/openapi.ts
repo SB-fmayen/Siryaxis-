@@ -6,7 +6,7 @@ export function createOpenApiDocument(app: INestApplication) {
     app,
     new DocumentBuilder()
       .setTitle("Siryaxis API")
-      .setVersion("1.2.0")
+      .setVersion("1.3.0")
       .addBearerAuth()
       .addCookieAuth("__Host-siryaxis", undefined, "__Host-siryaxis")
       .build(),

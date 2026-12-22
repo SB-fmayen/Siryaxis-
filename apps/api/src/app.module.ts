@@ -8,6 +8,8 @@ import { HealthController } from "./health.controller.js";
 import { GeographyController } from "./geography/geography.controller.js";
 import { GeographyService } from "./geography/geography.service.js";
 
+import { CatalogEditorGuard } from "./auth/catalog-editor.guard.js";
+
 @Module({
   controllers: [
     AppController,
@@ -16,6 +18,7 @@ import { GeographyService } from "./geography/geography.service.js";
     GeographyController,
   ],
   providers: [
+    CatalogEditorGuard,
     DatabaseService,
     AccountsService,
     IdentityService,

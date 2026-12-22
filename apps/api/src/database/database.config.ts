@@ -3,6 +3,8 @@ import { ClientAccounts1797768001000 } from "./migrations/1797768001000-client-a
 import { InitialSchema1797768000000 } from "./migrations/1797768000000-initial-schema.js";
 import { Geography1797768002000 } from "./migrations/1797768002000-geography.js";
 
+import { CatalogEditor1797768003000 } from "./migrations/1797768003000-catalog-editor.js";
+
 type DatabaseRole = "app" | "owner";
 
 export function databaseOptions(role: DatabaseRole): DataSourceOptions {
@@ -38,6 +40,7 @@ export function databaseOptions(role: DatabaseRole): DataSourceOptions {
       InitialSchema1797768000000,
       ClientAccounts1797768001000,
       Geography1797768002000,
+      CatalogEditor1797768003000,
     ],
     migrationsTransactionMode: "all",
     connectTimeoutMS: 2000,

@@ -2,7 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
-  ForbiddenException,
+  UseGuards,
   Get,
   Header,
   Headers,
@@ -17,13 +17,21 @@ import {
   ApiCookieAuth,
   ApiForbiddenResponse,
   ApiOkResponse,
+  ApiNoContentResponse,
   ApiTags,
   ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
 import { AccountsService, TERMS } from "./accounts.service.js";
 import { DAY, IdentityService } from "./identity.service.js";
 
-const COOKIE = "__Host-siryaxis";
+import {
+  COOKIE,
+  bearer,
+  credential,
+  requireBrowserOrigin,
+  type HttpHeaders,
+} from "./credentials.js";
+import { CatalogEditorGuard } from "./catalog-editor.guard.js";
 const accountResponse = {
   schema: {
     type: "object",
@@ -50,41 +58,6 @@ interface SessionResponse {
   ): void;
   clearCookie(name: string, options: typeof cookieOptions): void;
 }
-type HttpHeaders = Record<string, string | string[] | undefined>;
-function bearer(headers: HttpHeaders): string {
-  const header = headers.authorization;
-  const token =
-    typeof header === "string" && /^Bearer ([^\s,]+)$/i.exec(header)?.[1];
-  if (!token || token.length > 8192) throw new UnauthorizedException();
-  return token;
-}
-function credential(headers: HttpHeaders) {
-  const cookies =
-    typeof headers.cookie === "string"
-      ? headers.cookie
-          .split(";")
-          .map((part) => part.trim())
-          .filter((part) => part.startsWith(COOKIE + "="))
-      : [];
-  if (cookies.length === 0) return { value: bearer(headers), cookie: false };
-  const value = cookies[0].slice(COOKIE.length + 1);
-  if (
-    headers.authorization ||
-    cookies.length !== 1 ||
-    !value ||
-    value.length > 8192
-  )
-    throw new UnauthorizedException();
-  return { value, cookie: true };
-}
-function requireBrowserOrigin(headers: HttpHeaders) {
-  if (
-    headers.origin !== "http://127.0.0.1:" + (process.env.PORT ?? "3001") ||
-    headers["x-siryaxis-request"] !== "session"
-  )
-    throw new ForbiddenException();
-}
-
 @ApiTags("identidad local")
 @ApiUnauthorizedResponse({ description: "Sesión ausente, caducada o revocada" })
 @ApiForbiddenResponse({ description: "Cuenta o acción sin autorización" })
@@ -124,6 +97,17 @@ export class AuthController {
     await this.accounts.register(user.uid);
     return this.accounts.current(user);
   }
+
+  @Get("permissions/catalog-edit")
+  @UseGuards(CatalogEditorGuard)
+  @HttpCode(204)
+  @Header("Cache-Control", "no-store")
+  @ApiBearerAuth()
+  @ApiCookieAuth(COOKIE)
+  @ApiNoContentResponse({
+    description: "La sesi?n actual puede editar el cat?logo",
+  })
+  catalogEditPermission(): void {}
 
   @Get("me")
   @ApiOkResponse(accountResponse)

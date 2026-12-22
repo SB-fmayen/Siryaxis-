@@ -13,6 +13,7 @@ interface Account {
   status: string;
   terms_version: string;
   logout_epoch: string;
+  catalog_editor: boolean;
 }
 @Injectable()
 export class AccountsService {
@@ -33,15 +34,26 @@ export class AccountsService {
       [uid, TERMS],
     );
   }
-  async current(user: DecodedIdToken) {
+  private async activeAccount(user: DecodedIdToken) {
     const [row] = await this.query<Account[]>(
-      "SELECT role,status,terms_version,logout_epoch FROM siryaxis.client_account WHERE uid=$1",
+      "SELECT role,status,terms_version,logout_epoch,catalog_editor FROM siryaxis.client_account WHERE uid=$1",
       [user.uid],
     );
     if (!row || row.status !== "activa" || row.role !== "cliente")
       throw new ForbiddenException();
     if (user.auth_time <= Number(row.logout_epoch))
       throw new UnauthorizedException();
+    return row;
+  }
+
+  async requireCatalogEditor(user: DecodedIdToken): Promise<void> {
+    const row = await this.activeAccount(user);
+    if (!row.catalog_editor || user.firebase?.sign_in_second_factor !== "phone")
+      throw new ForbiddenException();
+  }
+
+  async current(user: DecodedIdToken) {
+    const row = await this.activeAccount(user);
     return {
       role: row.role,
       termsVersion: row.terms_version,

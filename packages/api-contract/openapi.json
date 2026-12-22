@@ -230,6 +230,34 @@
         ]
       }
     },
+    "/api/v1/auth/permissions/catalog-edit": {
+      "get": {
+        "operationId": "AuthController_catalogEditPermission",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "La sesi?n actual puede editar el cat?logo"
+          },
+          "401": {
+            "description": "Sesión ausente, caducada o revocada"
+          },
+          "403": {
+            "description": "Cuenta o acción sin autorización"
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "identidad local"
+        ]
+      }
+    },
     "/api/v1/auth/me": {
       "get": {
         "operationId": "AuthController_me",
@@ -415,7 +443,7 @@
   "info": {
     "title": "Siryaxis API",
     "description": "",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "contact": {}
   },
   "tags": [],
