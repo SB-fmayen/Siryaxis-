@@ -6,23 +6,27 @@ import request from "supertest";
 import { DataSource } from "typeorm";
 import { AppModule } from "../dist/app.module.js";
 import { databaseOptions } from "../dist/database/database.config.js";
-import { pilotEnabled, PROJECT } from "../dist/auth/identity.service.js";
+import {
+  IdentityService,
+  pilotEnabled,
+  PROJECT,
+} from "../dist/auth/identity.service.js";
 
 const origin = "http://127.0.0.1:" + (process.env.PORT ?? "3001");
 const emulator = "http://127.0.0.1:9099";
 async function post(action, body) {
+  return identityRequest("v1/accounts:" + action, body);
+}
+async function identityRequest(route, body) {
   const result = await fetch(
-    emulator +
-      "/identitytoolkit.googleapis.com/v1/accounts:" +
-      action +
-      "?key=demo",
+    emulator + "/identitytoolkit.googleapis.com/" + route + "?key=demo",
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     },
   );
-  assert.ok(result.ok, action + " HTTP " + result.status);
+  assert.ok(result.ok, route + " HTTP " + result.status);
   return result.json();
 }
 async function message(collection, match) {
@@ -34,6 +38,86 @@ async function message(collection, match) {
   assert.ok(record, "Mensaje de demostración disponible");
   return record;
 }
+test("el segundo factor simulado completa el ingreso de una identidad sin privilegios", async () => {
+  assert.equal(pilotEnabled(), true);
+  const identity = new IdentityService();
+  try {
+    const email = "mfa-" + randomUUID() + "@example.invalid";
+    const creds = {
+      email,
+      password: randomBytes(24).toString("hex"),
+      returnSecureToken: true,
+    };
+    const created = await post("signUp", creds);
+    await post("sendOobCode", {
+      requestType: "VERIFY_EMAIL",
+      idToken: created.idToken,
+    });
+    const verification = await message(
+      "oobCodes",
+      (r) => r.email === email && r.requestType === "VERIFY_EMAIL",
+    );
+    await post("update", { oobCode: verification.oobCode });
+    const { idToken } = await post("signInWithPassword", creds);
+    const phoneNumber = "+50255550124";
+    const enrollment = await identityRequest(
+      "v2/accounts/mfaEnrollment:start",
+      { idToken, phoneEnrollmentInfo: { phoneNumber } },
+    );
+    async function phoneVerification(sessionInfo) {
+      const sms = await message(
+        "verificationCodes",
+        (r) => r.phoneNumber === phoneNumber && r.sessionInfo === sessionInfo,
+      );
+      return { sessionInfo, code: sms.code };
+    }
+    await identityRequest("v2/accounts/mfaEnrollment:finalize", {
+      idToken,
+      phoneVerificationInfo: await phoneVerification(
+        enrollment.phoneSessionInfo.sessionInfo,
+      ),
+    });
+    const pending = await post("signInWithPassword", creds);
+    assert.ok(
+      !pending.idToken && !pending.refreshToken && pending.mfaPendingCredential,
+      "El primer factor solo inicia el desafío",
+    );
+    const challenge = {
+      mfaPendingCredential: pending.mfaPendingCredential,
+      mfaEnrollmentId: pending.mfaInfo[0].mfaEnrollmentId,
+    };
+    const started = await identityRequest("v2/accounts/mfaSignIn:start", {
+      ...challenge,
+      phoneSignInInfo: {},
+    });
+    const phoneVerificationInfo = await phoneVerification(
+      started.phoneResponseInfo.sessionInfo,
+    );
+    await assert.rejects(
+      identityRequest("v2/accounts/mfaSignIn:finalize", {
+        ...challenge,
+        phoneVerificationInfo: {
+          ...phoneVerificationInfo,
+          code: phoneVerificationInfo.code === "000000" ? "000001" : "000000",
+        },
+      }),
+      /mfaSignIn:finalize HTTP 400/,
+    );
+    const completed = await identityRequest("v2/accounts/mfaSignIn:finalize", {
+      ...challenge,
+      phoneVerificationInfo,
+    });
+    const verified = await identity.verify(completed.idToken, false);
+    assert.ok(verified.uid === created.localId);
+    assert.equal(verified.firebase.sign_in_second_factor, "phone");
+    const cookie = await identity.session(completed.idToken);
+    const webSession = await identity.verify(cookie, true);
+    assert.ok(webSession.uid === created.localId);
+    assert.equal(webSession.firebase.sign_in_second_factor, "phone");
+  } finally {
+    await identity.onModuleDestroy();
+  }
+});
 test("piloto local: identidad, recuperación, aceptación, sesiones, suspensión y cierre global", async () => {
   assert.equal(pilotEnabled(), true);
   const owner = await new DataSource(databaseOptions("owner")).initialize();
@@ -44,6 +128,17 @@ test("piloto local: identidad, recuperación, aceptación, sesiones, suspensión
   let uid;
   try {
     await owner.runMigrations();
+    const [permissions] = await owner.query(`
+      SELECT
+        has_column_privilege('siryaxis_app', 'siryaxis.client_account', 'role', 'INSERT') AS insert_role,
+        has_column_privilege('siryaxis_app', 'siryaxis.client_account', 'role', 'UPDATE') AS update_role,
+        has_column_privilege('siryaxis_app', 'siryaxis.client_account', 'status', 'UPDATE') AS update_status
+    `);
+    assert.deepEqual(permissions, {
+      insert_role: false,
+      update_role: false,
+      update_status: false,
+    });
     await app.init();
     const api = request(app.getHttpServer());
     const path = "/api/v1/auth/";
