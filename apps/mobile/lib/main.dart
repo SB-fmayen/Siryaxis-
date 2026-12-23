@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'discovery.dart';
+import 'local_api.dart';
+import 'login_dialog.dart';
 
 const forest = Color(0xff153c34);
 const green = Color(0xff245f4b);
@@ -11,7 +13,8 @@ const ink = Color(0xff20372e);
 void main() => runApp(const SiryaxisApp());
 
 class SiryaxisApp extends StatelessWidget {
-  const SiryaxisApp({super.key});
+  const SiryaxisApp({super.key, this.api});
+  final LocalApi? api;
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Siryaxis',
@@ -30,7 +33,7 @@ class SiryaxisApp extends StatelessWidget {
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
-    home: const MarketplaceScreen(),
+    home: MarketplaceScreen(api: api),
   );
 }
 
@@ -39,17 +42,145 @@ enum DemoState { normal, loading, error }
 typedef Draft = ({ProviderProfile provider, String municipality});
 
 class MarketplaceScreen extends StatefulWidget {
-  const MarketplaceScreen({super.key});
+  const MarketplaceScreen({super.key, this.api});
+  final LocalApi? api;
   @override
   State<MarketplaceScreen> createState() => _MarketplaceScreenState();
 }
 
 class _MarketplaceScreenState extends State<MarketplaceScreen> {
   int tab = 0;
-  String municipality = municipalities.first, category = 'Todos', query = '';
+  String department = '01',
+      municipalityCode = '0135',
+      category = 'Todos',
+      query = '';
+  String get municipality =>
+      catalog?.municipalities
+          .where((item) => item.code == municipalityCode)
+          .firstOrNull
+          ?.name ??
+      'tu municipio';
+  static const demoPlaces = {
+    '0101': 'Ciudad de Guatemala',
+    '0135': 'Amatitlán',
+    '0136': 'Villa Nueva',
+  };
+  late final api = widget.api ?? LocalApi();
+  Catalog? catalog;
+  DemoState catalogState = DemoState.loading;
+  LocalRole role = LocalRole.guest;
+  List<Category>? adminCategories;
+  bool adminError = false;
   DemoState demoState = DemoState.normal;
   final search = TextEditingController();
   final drafts = <Draft>[];
+
+  @override
+  void initState() {
+    super.initState();
+    loadCatalog();
+    refreshRole();
+  }
+
+  Future<void> loadCatalog() async {
+    setState(() => catalogState = DemoState.loading);
+    try {
+      final data = await api.loadCatalog();
+      if (!mounted) return;
+      setState(() {
+        catalog = data;
+        catalogState = DemoState.normal;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          catalog = null;
+          catalogState = DemoState.error;
+        });
+      }
+    }
+  }
+
+  Future<void> refreshRole() async {
+    try {
+      final value = await api.role();
+      if (!mounted) return;
+      setState(() {
+        role = value;
+        if (role != LocalRole.operator && tab == 3) tab = 0;
+        if (role == LocalRole.guest) drafts.clear();
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          role = LocalRole.guest;
+          tab = 0;
+          drafts.clear();
+        });
+      }
+    }
+  }
+
+  Future<void> account() async {
+    if (role == LocalRole.guest) {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => LoginDialog(api: api),
+      );
+      await refreshRole();
+    } else {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Cerrar sesión'),
+          content: const Text(
+            'Se cerrará tu sesión en todos tus dispositivos.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Cerrar sesión'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      try {
+        await api.logout();
+        await refreshRole();
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'No se pudo confirmar el cierre global. Reintentá.',
+              ),
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> loadAdmin() async {
+    setState(() {
+      adminCategories = null;
+      adminError = false;
+    });
+    try {
+      final items = await api.adminCatalog();
+      if (mounted) setState(() => adminCategories = items);
+    } catch (_) {
+      if (mounted) {
+        setState(() => adminError = true);
+        await refreshRole();
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -57,7 +188,10 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     super.dispose();
   }
 
-  void selectTab(int value) => setState(() => tab = value);
+  void selectTab(int value) {
+    setState(() => tab = value);
+    if (value == 3) loadAdmin();
+  }
 
   Future<void> openProfile(ProviderProfile provider) async {
     final place = municipality;
@@ -105,6 +239,10 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       ),
     );
     if (!mounted || confirmed != true) return;
+    if (role == LocalRole.guest) {
+      await account();
+      return;
+    }
     setState(() {
       if (!drafts.any(
         (draft) =>
@@ -135,10 +273,13 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
           ),
         ],
       ),
-      actions: const [
+      actions: [
         Padding(
-          padding: EdgeInsets.only(right: 16),
-          child: StatusLabel('Prototipo'),
+          padding: const EdgeInsets.only(right: 8),
+          child: TextButton(
+            onPressed: account,
+            child: Text(role == LocalRole.guest ? 'Ingresar' : 'Salir'),
+          ),
         ),
       ],
     ),
@@ -156,8 +297,10 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                   ...explore()
                 else if (tab == 1)
                   ...requests()
+                else if (tab == 2)
+                  ...providerMode()
                 else
-                  ...providerMode(),
+                  ...adminMode(),
                 const SizedBox(height: 24),
                 const Text(
                   'Demostración local con datos sintéticos. Sin pagos ni envíos reales.',
@@ -173,16 +316,44 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     bottomNavigationBar: NavigationBar(
       selectedIndex: tab,
       onDestinationSelected: selectTab,
-      destinations: const [
-        NavigationDestination(icon: Icon(Icons.search), label: 'Explorar'),
-        NavigationDestination(icon: Icon(Icons.list_alt), label: 'Solicitudes'),
-        NavigationDestination(icon: Icon(Icons.handyman), label: 'Proveedor'),
+      destinations: [
+        const NavigationDestination(
+          icon: Icon(Icons.search),
+          label: 'Explorar',
+        ),
+        const NavigationDestination(
+          icon: Icon(Icons.list_alt),
+          label: 'Solicitudes',
+        ),
+        const NavigationDestination(
+          icon: Icon(Icons.handyman),
+          label: 'Proveedor',
+        ),
+        if (role == LocalRole.operator)
+          const NavigationDestination(
+            icon: Icon(Icons.admin_panel_settings),
+            label: 'Admin',
+          ),
       ],
     ),
   );
 
   List<Widget> explore() {
-    final results = findProviders(municipality, category, query);
+    final activeCategories =
+        catalog?.categories.where((item) => item.active).toList() ??
+        <Category>[];
+    final demoPlace = demoPlaces[municipalityCode];
+    final results = demoPlace == null
+        ? <ProviderProfile>[]
+        : findProviders(demoPlace, 'Todos', query)
+              .where(
+                (provider) => activeCategories.any(
+                  (item) =>
+                      item.name == provider.category &&
+                      (category == 'Todos' || category == item.slug),
+                ),
+              )
+              .toList();
     return [
       ClipRRect(
         borderRadius: BorderRadius.circular(20),
@@ -244,15 +415,55 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       ),
       const SizedBox(height: 16),
       DropdownButtonFormField<String>(
-        initialValue: municipality,
+        key: ValueKey('department-$department'),
+        initialValue: catalog == null ? null : department,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Departamento'),
+        items:
+            catalog?.departments
+                .map(
+                  (item) => DropdownMenuItem(
+                    value: item.code,
+                    child: Text(item.name),
+                  ),
+                )
+                .toList() ??
+            [],
+        onChanged: catalog == null
+            ? null
+            : (value) {
+                if (value != null) {
+                  setState(() {
+                    department = value;
+                    municipalityCode = catalog!.municipalities
+                        .firstWhere((place) => place.departmentCode == value)
+                        .code;
+                  });
+                }
+              },
+      ),
+      const SizedBox(height: 10),
+      DropdownButtonFormField<String>(
+        key: ValueKey('municipality-$municipalityCode'),
+        initialValue: catalog == null ? null : municipalityCode,
         isExpanded: true,
         decoration: const InputDecoration(labelText: 'Municipio'),
-        items: municipalities
-            .map((place) => DropdownMenuItem(value: place, child: Text(place)))
-            .toList(),
-        onChanged: (value) {
-          if (value != null) setState(() => municipality = value);
-        },
+        items:
+            catalog?.municipalities
+                .where((place) => place.departmentCode == department)
+                .map(
+                  (place) => DropdownMenuItem(
+                    value: place.code,
+                    child: Text(place.name),
+                  ),
+                )
+                .toList() ??
+            [],
+        onChanged: catalog == null
+            ? null
+            : (value) {
+                if (value != null) setState(() => municipalityCode = value);
+              },
       ),
       const SizedBox(height: 10),
       TextField(
@@ -278,22 +489,48 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       const SizedBox(height: 22),
       const SectionTitle('Explorar categorías'),
       const SizedBox(height: 10),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: categories
+      if (catalogState == DemoState.loading)
+        const Text('Cargando catálogo…')
+      else if (catalogState == DemoState.error)
+        FeedbackCard(
+          title: 'No se pudo conectar con el catálogo local.',
+          action: 'Reintentar conexión',
+          onPressed: loadCatalog,
+        )
+      else
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children:
+              [
+                    (slug: 'Todos', name: 'Todos'),
+                    ...activeCategories.map(
+                      (item) => (slug: item.slug, name: item.name),
+                    ),
+                  ]
+                  .map(
+                    (item) => ChoiceChip(
+                      label: Text(item.name),
+                      selected: category == item.slug,
+                      onSelected: (_) => setState(() {
+                        category = item.slug;
+                        demoState = DemoState.normal;
+                      }),
+                    ),
+                  )
+                  .toList(),
+        ),
+      if (catalogState == DemoState.normal)
+        ...activeCategories
+            .where((item) => category == 'Todos' || item.slug == category)
             .map(
-              (item) => ChoiceChip(
-                label: Text(item),
-                selected: category == item,
-                onSelected: (_) => setState(() {
-                  category = item;
-                  demoState = DemoState.normal;
-                }),
+              (item) => Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  '${item.name}: ${item.services.map((service) => service.name).join(' · ')}',
+                ),
               ),
-            )
-            .toList(),
-      ),
+            ),
       const SizedBox(height: 22),
       SectionTitle('Profesionales en $municipality'),
       Semantics(
@@ -321,7 +558,11 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
         },
       ),
       const SizedBox(height: 12),
-      if (demoState == DemoState.loading)
+      if (catalogState != DemoState.normal)
+        const Text(
+          'Seleccioná un municipio cuando esté disponible el catálogo.',
+        )
+      else if (demoState == DemoState.loading)
         const Card(
           child: Padding(
             padding: EdgeInsets.all(24),
@@ -365,6 +606,11 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   List<Widget> requests() => [
     const SectionTitle('Mis solicitudes'),
     const Text('Borradores de demostración. No se envían a proveedores.'),
+    if (role == LocalRole.guest)
+      TextButton(
+        onPressed: account,
+        child: const Text('Ingresá para crear borradores'),
+      ),
     const SizedBox(height: 16),
     if (drafts.isEmpty)
       FeedbackCard(
@@ -387,6 +633,40 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                 TextButton(
                   onPressed: () => setState(() => drafts.remove(draft)),
                   child: const Text('Quitar borrador'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+  ];
+
+  List<Widget> adminMode() => [
+    const SectionTitle('Administración del catálogo'),
+    if (adminError)
+      FeedbackCard(
+        title: 'No se pudo consultar el catálogo administrativo',
+        action: 'Reintentar',
+        onPressed: loadAdmin,
+      )
+    else if (adminCategories == null)
+      const Text('Cargando catálogo…')
+    else
+      ...adminCategories!.map(
+        (item) => Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SectionTitle(item.name),
+                Text(
+                  '${item.active ? 'Activa' : 'Inactiva'} · Riesgo ${item.risk}',
+                ),
+                ...item.services.map(
+                  (service) => Text(
+                    '${service.name} · ${service.active ? 'Activo' : 'Inactivo'}',
+                  ),
                 ),
               ],
             ),

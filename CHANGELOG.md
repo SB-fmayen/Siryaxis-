@@ -10,3 +10,4 @@
 - T07. Catálogo territorial de 22 departamentos y 340 municipios del INE, con versión, checksum, migración idempotente y consultas públicas.
 - T06-S. La API permite consultar el permiso de edición del catálogo y lo comprueba en el servidor con cuenta activa, autorización vigente y MFA del piloto.
 - T08. Catálogo de servicios con categorías y subcategorías, riesgo y activación, consultas públicas, edición por operador con MFA y auditoría de cambios.
+- T09. Web y Android consultan el catálogo y territorio locales, con inicio de sesión, navegación según permiso de operador y manejo de errores. Prototipo en DEV/QA con main congelada.

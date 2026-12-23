@@ -34,3 +34,11 @@ npm.cmd exec --yes --package=firebase-tools@16.0.1 -- firebase emulators:exec --
 ### Proyecto Firebase real
 
 Siriaco informó que creó un proyecto con plan Blaze, autenticación por correo/contraseña, teléfono y Google habilitadas, y una cuota mostrada de 1 000 SMS diarios. El entorno, MFA administrativo y registro de aplicaciones web/Android/iOS siguen pendientes de revisión. La configuración técnica se verificará antes de conectar el proyecto real, incluida facturación, límites de abuso, IAM y autorización de aplicaciones. El desarrollo sigue utilizando el proyecto `demo-siryaxis` de Firebase Emulator.
+
+### Interfaces conectadas T09
+
+Con la API y Firebase Emulator en ejecución mediante los comandos anteriores, inicia la web en otra terminal con `pnpm --filter @siryaxis/web dev`. Abre `http://127.0.0.1:3000/`; las consultas de lectura usan el enlace de Next.js a la API local. El acceso web se realiza en `http://127.0.0.1:3001/piloto/`, con enlace de retorno. Ambos usan el mismo host de loopback y la sesión protegida de T06. El ingreso de una cuenta ficticia con segundo factor configurado solicita su código simulado.
+
+En Android, ejecuta `flutter run` desde `apps/mobile` con el emulador Android iniciado. El APK de depuración consulta la API y el emulador de identidad mediante `10.0.2.2` (loopback del host). La política de red de depuración permite HTTP solo hacia esa dirección. El token de identidad se mantiene en la memoria de la aplicación durante la prueba. Las compilaciones sin depuración no utilizan este cliente local.
+
+Web y Android comparten los endpoints de departamentos, municipios y categorías activas; los perfiles de T05 son ejemplos filtrados por códigos de municipio y categorías disponibles. La sección administrativa se muestra cuando el servidor confirma el permiso de catálogo y MFA; en T09 ofrece consulta del catálogo, cuya edición API corresponde a T08. El modo proveedor permite explorar el flujo preliminar y el alta de perfil se desarrolla en T10.

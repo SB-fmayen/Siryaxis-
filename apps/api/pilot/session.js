@@ -1,8 +1,49 @@
 const form = document.querySelector("#access");
 const logout = document.querySelector("#logout");
 const status = document.querySelector("#status");
+const secondFactor = document.querySelector("#second-factor");
 const api = "/api/v1/auth/";
 const sessionHeaders = { "X-Siryaxis-Request": "session" };
+let challenge;
+
+async function identityRequest(route, body) {
+  const response = await fetch(
+    "http://127.0.0.1:9099/identitytoolkit.googleapis.com/" +
+      route +
+      "?key=demo",
+    {
+      method: "POST",
+      credentials: "omit",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    },
+  );
+  if (!response.ok) throw new Error();
+  return response.json();
+}
+
+async function finishLogin(idToken, accept) {
+  if (typeof idToken !== "string") throw new Error();
+  const headers = { Authorization: "Bearer " + idToken };
+  if (accept) {
+    const account = await fetch(api + "register", {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ termsVersion: "demo-v1" }),
+    });
+    if (!account.ok) throw new Error();
+  }
+  const session = await fetch(api + "session", {
+    method: "POST",
+    headers: { ...headers, ...sessionHeaders },
+  });
+  if (!session.ok) throw new Error();
+  form.reset();
+  secondFactor.reset();
+  secondFactor.hidden = true;
+  challenge = undefined;
+  await refresh();
+}
 
 function show(active, message) {
   form.hidden = active;
@@ -34,39 +75,62 @@ form.addEventListener("submit", async (event) => {
   form.elements.password.value = "";
   try {
     const action = register ? "signUp" : "signInWithPassword";
-    const signIn = await fetch(
-      "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:" +
-        action +
-        "?key=demo",
-      {
-        method: "POST",
-        credentials: "omit",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, returnSecureToken: true }),
-      },
-    );
-    if (!signIn.ok) throw new Error();
-    const { idToken } = await signIn.json();
-    const headers = { Authorization: "Bearer " + idToken };
-    if (register || form.elements.terms.checked) {
-      const account = await fetch(api + "register", {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ termsVersion: "demo-v1" }),
-      });
-      if (!account.ok) throw new Error();
-    }
-    const session = await fetch(api + "session", {
-      method: "POST",
-      headers: { ...headers, ...sessionHeaders },
+    const result = await identityRequest("v1/accounts:" + action, {
+      email,
+      password,
+      returnSecureToken: true,
     });
-    if (!session.ok) throw new Error();
-    form.reset();
-    await refresh();
+    const accept = register || form.elements.terms.checked;
+    if (result.mfaPendingCredential) {
+      const enrollment = result.mfaInfo?.find((item) => item.phoneInfo);
+      if (!enrollment) throw new Error();
+      const pending = {
+        mfaPendingCredential: result.mfaPendingCredential,
+        mfaEnrollmentId: enrollment.mfaEnrollmentId,
+      };
+      const started = await identityRequest("v2/accounts/mfaSignIn:start", {
+        ...pending,
+        phoneSignInInfo: {},
+      });
+      challenge = {
+        ...pending,
+        sessionInfo: started.phoneResponseInfo.sessionInfo,
+        accept,
+      };
+      form.hidden = true;
+      secondFactor.hidden = false;
+      status.textContent =
+        "Introduce el código de segundo factor del emulador.";
+    } else {
+      await finishLogin(result.idToken, accept);
+    }
   } catch {
     status.textContent =
       "No se pudo iniciar la sesión. Si el alta quedó incompleta, acepta los términos y usa Iniciar sesión.";
   }
+});
+
+secondFactor.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!challenge) return;
+  const { accept, sessionInfo, ...pending } = challenge;
+  const code = secondFactor.elements.code.value;
+  secondFactor.reset();
+  try {
+    const result = await identityRequest("v2/accounts/mfaSignIn:finalize", {
+      ...pending,
+      phoneVerificationInfo: { sessionInfo, code },
+    });
+    await finishLogin(result.idToken, accept);
+  } catch {
+    status.textContent = "No se pudo confirmar el segundo factor.";
+  }
+});
+document.querySelector("#cancel-factor").addEventListener("click", () => {
+  challenge = undefined;
+  secondFactor.reset();
+  secondFactor.hidden = true;
+  show(false, "Puedes iniciar sesión.");
 });
 
 logout.addEventListener("click", async () => {

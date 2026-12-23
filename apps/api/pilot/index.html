@@ -41,6 +41,20 @@
         </button>
       </p>
       <p role="status" id="status"></p>
+      <form id="second-factor" hidden autocomplete="off">
+        <label
+          >Código SMS simulado
+          <input
+            name="code"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            required
+        /></label>
+        <button>Confirmar segundo factor</button>
+        <button type="button" id="cancel-factor">Cancelar</button>
+      </form>
+      <p><a href="http://127.0.0.1:3000/">Volver a Siryaxis</a></p>
     </main>
   </body>
 </html>

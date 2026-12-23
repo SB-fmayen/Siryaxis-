@@ -2,6 +2,8 @@
 
 El [plan de Notion](https://app.notion.com/p/42ecd10c457781e08521d43f0ad31623) mantiene el backlog, dependencias, criterios y asignaciones por ID. La [guía 02](https://app.notion.com/p/42ecd10c457781e284fdf3a0ad9eb722) define el flujo de trabajo, actualizado por la decisión de usar DEV, QA y main.
 
+Desde T09, Siriaco indicó continuar el prototipo únicamente en local con datos sintéticos y validación en DEV/QA. La promoción a main (PRD) y el despliegue requieren autorización posterior.
+
 | Tarea | Alcance | Modelo recomendado |
 | --- | --- | --- |
 | T02 | Verificar entorno y ejecutar una muestra en Android | GPT-6 Luna / Low |

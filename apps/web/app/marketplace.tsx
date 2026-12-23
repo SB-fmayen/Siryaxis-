@@ -1,25 +1,36 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  categories,
   findProviders,
-  municipalities,
-  type Category,
-  type Municipality,
+  type Municipality as DemoMunicipality,
   type Provider,
 } from "./discovery";
+import {
+  loadAdminCatalog,
+  loadCatalog,
+  loadSession,
+  type Catalog,
+  type ServiceCategory,
+} from "./local-catalog";
 
-const categoryIcons: Record<Category, string> = {
+const categoryIcons: Record<string, string> = {
   Todos: "✦",
   Electricidad: "⚡",
   Plomería: "🔧",
   Limpieza: "🧹",
   Carpintería: "🪚",
+  Reparación: "🛠",
 };
-type View = "explore" | "requests" | "provider";
+const demoPlaces: Readonly<Record<string, DemoMunicipality>> = {
+  "0101": "Ciudad de Guatemala",
+  "0135": "Amatitlán",
+  "0136": "Villa Nueva",
+};
+const loginUrl = "http://127.0.0.1:3001/piloto/";
+type View = "explore" | "requests" | "provider" | "admin";
 type DemoState = "normal" | "loading" | "error";
-type RequestDraft = { provider: Provider; municipality: Municipality };
+type RequestDraft = { provider: Provider; municipality: string };
 
 function ProviderCard({
   provider,
@@ -54,18 +65,88 @@ function ProviderCard({
 
 export default function Marketplace() {
   const [view, setView] = useState<View>("explore");
-  const [municipality, setMunicipality] = useState<Municipality>("Amatitlán");
-  const [category, setCategory] = useState<Category>("Todos");
+  const [department, setDepartment] = useState("01");
+  const [municipalityCode, setMunicipalityCode] = useState("0135");
+  const [category, setCategory] = useState("Todos");
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalogState, setCatalogState] = useState<DemoState>("loading");
+  const [session, setSession] = useState<"guest" | "client" | "operator">(
+    "guest",
+  );
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
+  const [adminCategories, setAdminCategories] = useState<
+    ServiceCategory[] | null
+  >(null);
+  const [adminError, setAdminError] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   const [demoState, setDemoState] = useState<DemoState>("normal");
   const [selected, setSelected] = useState<Provider | null>(null);
   const [drafts, setDrafts] = useState<RequestDraft[]>([]);
-  const results = findProviders(municipality, category, query);
+  const municipality =
+    catalog?.municipalities.find((place) => place.code === municipalityCode)
+      ?.name ?? "tu municipio";
+  const selectedPlace = demoPlaces[municipalityCode];
+  const availableCategories =
+    catalog?.categories.filter((item) => item.active) ?? [];
+  const results = selectedPlace
+    ? findProviders(selectedPlace, "Todos", query).filter((provider) =>
+        availableCategories.some(
+          (item) =>
+            item.name === provider.category &&
+            (category === "Todos" || item.slug === category),
+        ),
+      )
+    : [];
   const dialog = useRef<HTMLDialogElement>(null);
   const main = useRef<HTMLElement>(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    loadCatalog()
+      .then((data) => {
+        if (cancelled) return;
+        setCatalog(data);
+        setCatalogState("normal");
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCatalog(null);
+          setCatalogState("error");
+        }
+      });
+    loadSession()
+      .then((value) => {
+        if (!cancelled) {
+          setSession(value);
+          setSessionUnavailable(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSession("guest");
+          setSessionUnavailable(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [revision]);
+
+  function retryCatalog() {
+    setCatalogState("loading");
+    setRevision((value) => value + 1);
+  }
+
   function navigate(next: View) {
+    if (next === "admin") {
+      setAdminCategories(null);
+      setAdminError(false);
+      loadAdminCatalog()
+        .then(setAdminCategories)
+        .catch(() => setAdminError(true));
+    }
     setView(next);
     main.current?.focus();
   }
@@ -80,6 +161,10 @@ export default function Marketplace() {
   }
   function addDraft() {
     if (!selected) return;
+    if (session === "guest") {
+      window.location.href = loginUrl;
+      return;
+    }
     if (
       !drafts.some(
         (draft) =>
@@ -122,8 +207,22 @@ export default function Marketplace() {
             >
               Soy proveedor
             </button>
+            {session === "operator" && (
+              <button
+                aria-current={view === "admin" ? "page" : undefined}
+                onClick={() => navigate("admin")}
+              >
+                Administración
+              </button>
+            )}
           </nav>
-          <span className="demo-label">Prototipo</span>
+          <a className="text-button" href={loginUrl}>
+            {session === "guest"
+              ? "Ingresar"
+              : session === "operator"
+                ? "Operador · Sesión"
+                : "Mi sesión"}
+          </a>
         </div>
       </header>
       <main ref={main} tabIndex={-1} className="page-content" id="contenido">
@@ -142,16 +241,43 @@ export default function Marketplace() {
                 </p>
                 <form className="search-form" onSubmit={search}>
                   <label>
+                    Departamento
+                    <select
+                      value={department}
+                      disabled={!catalog}
+                      onChange={(event) => {
+                        setDepartment(event.target.value);
+                        setMunicipalityCode(
+                          catalog?.municipalities.find(
+                            (place) =>
+                              place.departmentCode === event.target.value,
+                          )?.code ?? "",
+                        );
+                      }}
+                    >
+                      {catalog?.departments.map((item) => (
+                        <option key={item.code} value={item.code}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
                     Municipio
                     <select
-                      value={municipality}
+                      disabled={!catalog}
+                      value={municipalityCode}
                       onChange={(event) =>
-                        setMunicipality(event.target.value as Municipality)
+                        setMunicipalityCode(event.target.value)
                       }
                     >
-                      {municipalities.map((place) => (
-                        <option key={place}>{place}</option>
-                      ))}
+                      {catalog?.municipalities
+                        .filter((place) => place.departmentCode === department)
+                        .map((place) => (
+                          <option key={place.code} value={place.code}>
+                            {place.name}
+                          </option>
+                        ))}
                     </select>
                   </label>
                   <label>
@@ -183,24 +309,45 @@ export default function Marketplace() {
                 </div>
                 <span className="muted">Elegí un servicio</span>
               </div>
-              <div className="categories">
-                {categories.map((item) => (
-                  <button
-                    className="category-card"
-                    aria-pressed={category === item}
-                    key={item}
-                    onClick={() => {
-                      setCategory(item);
-                      setDemoState("normal");
-                    }}
-                  >
-                    <span className="category-icon" aria-hidden="true">
-                      {categoryIcons[item]}
-                    </span>
-                    {item}
+              {catalogState === "loading" ? (
+                <p role="status">Cargando catálogo…</p>
+              ) : catalogState === "error" ? (
+                <div className="feedback" role="alert">
+                  <p>No se pudo conectar con el catálogo local.</p>
+                  <button className="primary" onClick={retryCatalog}>
+                    Reintentar conexión
                   </button>
-                ))}
-              </div>
+                </div>
+              ) : (
+                <div className="categories">
+                  {[
+                    { slug: "Todos", name: "Todos", services: [] },
+                    ...availableCategories,
+                  ].map((item) => (
+                    <button
+                      className="category-card"
+                      aria-pressed={category === item.slug}
+                      key={item.slug}
+                      onClick={() => {
+                        setCategory(item.slug);
+                        setDemoState("normal");
+                      }}
+                    >
+                      <span className="category-icon" aria-hidden="true">
+                        {categoryIcons[item.name] ?? "✦"}
+                      </span>
+                      {item.name}
+                      {item.services.length > 0 && (
+                        <small>
+                          {item.services
+                            .map((service) => service.name)
+                            .join(" · ")}
+                        </small>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
             </section>
             <section
               className="section results"
@@ -233,7 +380,13 @@ export default function Marketplace() {
                   </select>
                 </label>
               </div>
-              {demoState === "loading" ? (
+              {catalogState !== "normal" ? (
+                <div className="feedback">
+                  {catalogState === "loading"
+                    ? "Cargando catálogo territorial…"
+                    : "Conectá la API local y reintentá."}
+                </div>
+              ) : demoState === "loading" ? (
                 <div className="feedback" role="status">
                   <span className="spinner" aria-hidden="true" /> Buscando
                   profesionales…
@@ -285,6 +438,11 @@ export default function Marketplace() {
             <p className="muted">
               Borradores de demostración. No se envían a proveedores.
             </p>
+            {session === "guest" && (
+              <a className="text-button" href={loginUrl}>
+                Ingresá para crear borradores
+              </a>
+            )}
             {drafts.length === 0 ? (
               <div className="feedback">
                 <h2>Aún no tenés solicitudes</h2>
@@ -333,6 +491,11 @@ export default function Marketplace() {
             <p className="muted">
               Prepará tu perfil para atender solicitudes de tu comunidad.
             </p>
+            {session === "guest" && (
+              <a className="text-button" href={loginUrl}>
+                Ingresá para continuar
+              </a>
+            )}
             <div className="provider-grid">
               <article className="provider-card status-card">
                 <h2>Verificación</h2>
@@ -358,6 +521,43 @@ export default function Marketplace() {
               Volver al directorio
             </button>
           </section>
+        )}
+        {view === "admin" && session === "operator" && (
+          <section className="section inner-view">
+            <h1>Administración del catálogo</h1>
+            {adminError ? (
+              <div className="feedback" role="alert">
+                <p>No se pudo consultar el catálogo administrativo.</p>
+                <button className="primary" onClick={() => navigate("admin")}>
+                  Reintentar
+                </button>
+              </div>
+            ) : adminCategories === null ? (
+              <p role="status">Cargando catálogo…</p>
+            ) : (
+              <div className="provider-grid">
+                {adminCategories.map((item) => (
+                  <article className="provider-card status-card" key={item.id}>
+                    <h2>{item.name}</h2>
+                    <span className="status-tag">
+                      {item.active ? "Activa" : "Inactiva"} · Riesgo {item.risk}
+                    </span>
+                    {item.services.map((service) => (
+                      <p key={service.id}>
+                        {service.name} ·{" "}
+                        {service.active ? "Activo" : "Inactivo"}
+                      </p>
+                    ))}
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+        {sessionUnavailable && (
+          <p className="muted" role="status">
+            Sesión local no disponible.
+          </p>
         )}
       </main>
       <footer>
