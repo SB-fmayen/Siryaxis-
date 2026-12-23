@@ -15,5 +15,7 @@ Desde T09, Siriaco indicó continuar el prototipo únicamente en local con datos
 | T07 | Catálogo oficial de departamentos y municipios, importación idempotente y consultas | GPT-6.2 Sol / Medium |
 | T08 | Catálogo de servicios por categoría, riesgo, activación y autorización de operador | GPT-6.2 Sol / Medium |
 | T09 | Interfaz web y móvil con identidad, catálogo y selector municipal | GPT-6.2 Sol / Medium |
+| T10 | Perfil, servicios, cobertura, tarifas, horarios y portafolio privado | GPT-6.2 Sol / High |
+| T11 | Verificación de proveedores y revisión administrativa | GPT-6.2 Astra / High |
 
 Para decisiones de producto, consulta el [documento maestro](https://app.notion.com/p/42ecd10c457781469edfd8c99ad56291).

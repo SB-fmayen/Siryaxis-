@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'discovery.dart';
 import 'local_api.dart';
 import 'login_dialog.dart';
+import 'provider_editor.dart';
 
 const forest = Color(0xff153c34);
 const green = Color(0xff245f4b);
@@ -678,6 +679,19 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   List<Widget> providerMode() => [
     const SectionTitle('Ofrecé tus servicios'),
     const Text('Modo proveedor · ejemplo'),
+    if (role != LocalRole.guest)
+      FilledButton(
+        onPressed: () => Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => ProviderEditor(api: api)),
+        ),
+        child: const Text('Gestionar mi perfil y portafolio'),
+      )
+    else
+      TextButton(
+        onPressed: account,
+        child: const Text('Ingresá para continuar'),
+      ),
     const SizedBox(height: 16),
     const Card(
       child: Padding(

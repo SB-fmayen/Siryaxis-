@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es-GT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mi perfil de proveedor · Siryaxis</title>
+    <link rel="stylesheet" href="./provider.css" />
+    <script type="module" src="./provider.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="http://127.0.0.1:3000/">Siryaxis</a><a href="./">Mi sesión</a>
+    </header>
+    <main>
+      <h1>Mi perfil de proveedor</h1>
+      <p>Completá tu perfil de prueba. Quedará como borrador privado.</p>
+      <p id="status" role="status">Cargando perfil…</p>
+      <a id="login" href="./" hidden>Ingresar al piloto</a>
+      <button type="button" id="retry" hidden>Reintentar</button>
+      <form id="profile" hidden>
+        <section>
+          <h2>Datos de proveedor</h2>
+          <label
+            >Nombre visible
+            <input name="displayName" required minlength="2" maxlength="100"
+          /></label>
+          <label
+            >Descripción
+            <textarea name="bio" rows="4" maxlength="1000"></textarea>
+          </label>
+          <label
+            >Municipio base
+            <select name="base" required></select
+          ></label>
+        </section>
+        <section>
+          <h2>Servicios y tarifas orientativas</h2>
+          <div id="offers"></div>
+          <button type="button" id="add-offer">Añadir servicio</button>
+        </section>
+        <section>
+          <h2>Cobertura municipal</h2>
+          <div id="coverage"></div>
+          <button type="button" id="add-coverage">Añadir municipio</button>
+        </section>
+        <section>
+          <h2>Horarios en Guatemala</h2>
+          <div id="hours"></div>
+          <button type="button" id="add-hour">Añadir horario</button>
+        </section>
+        <button class="primary">Guardar perfil</button>
+      </form>
+      <section id="portfolio" hidden>
+        <h2>Portafolio privado</h2>
+        <p>
+          Hasta seis imágenes ficticias JPEG, PNG o WebP, de hasta 2 MiB cada
+          una.
+        </p>
+        <div id="photos"></div>
+        <form id="upload">
+          <label
+            >Elegir imagen
+            <input
+              type="file"
+              name="image"
+              accept="image/jpeg,image/png,image/webp"
+              required
+          /></label>
+          <button class="primary">Subir imagen</button>
+        </form>
+        <button id="refresh-photos" type="button">Actualizar imágenes</button>
+      </section>
+    </main>
+  </body>
+</html>

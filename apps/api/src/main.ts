@@ -19,7 +19,7 @@ async function bootstrap() {
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader(
           "Content-Security-Policy",
-          "default-src 'none'; script-src 'self'; connect-src 'self' http://127.0.0.1:9099; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+          "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self' http://127.0.0.1:9099; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         );
       },
     });

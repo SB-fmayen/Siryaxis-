@@ -496,6 +496,14 @@ export default function Marketplace() {
                 Ingresá para continuar
               </a>
             )}
+            {session !== "guest" && (
+              <a
+                className="primary"
+                href="http://127.0.0.1:3001/piloto/provider.html"
+              >
+                Gestionar mi perfil y portafolio
+              </a>
+            )}
             <div className="provider-grid">
               <article className="provider-card status-card">
                 <h2>Verificación</h2>

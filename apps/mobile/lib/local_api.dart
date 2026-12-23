@@ -1,7 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+
+import 'provider_models.dart';
 
 typedef Department = ({String code, String name});
 typedef Municipality = ({String code, String name, String departmentCode});
@@ -38,6 +42,9 @@ class LocalApi {
     String url, {
     Map<String, dynamic>? body,
     String? token,
+    Uint8List? binary,
+    String? contentType,
+    bool readBinary = false,
   }) async {
     if (!kDebugMode) {
       throw StateError('El piloto requiere compilación de depuración');
@@ -55,9 +62,26 @@ class LocalApi {
         request.headers.contentType = ContentType.json;
         request.write(jsonEncode(body));
       }
+      if (binary != null) {
+        request.headers.set(HttpHeaders.contentTypeHeader, contentType!);
+        request.contentLength = binary.length;
+        request.add(binary);
+      }
       final response = await request.close().timeout(
         const Duration(seconds: 5),
       );
+      if (readBinary) {
+        final bytes = await response
+            .fold<BytesBuilder>(BytesBuilder(), (builder, chunk) {
+              if (builder.length + chunk.length > 1024 * 1024) {
+                throw StateError('Imagen fuera del límite');
+              }
+              builder.add(chunk);
+              return builder;
+            })
+            .timeout(const Duration(seconds: 5));
+        return (status: response.statusCode, body: bytes.takeBytes());
+      }
       final text = await response
           .transform(utf8.decoder)
           .join()
@@ -247,5 +271,86 @@ class LocalApi {
       throw StateError('Cierre global no confirmado');
     }
     _token = null;
+  }
+
+  String _requireToken() {
+    final token = _token;
+    if (token == null) throw StateError('Sesión ausente');
+    return token;
+  }
+
+  Future<ProviderDraft?> providerProfile() async {
+    final result = await _request(
+      'GET',
+      '${_api}provider/me',
+      token: _requireToken(),
+    );
+    if (result.status == 404) return null;
+    if (result.status != 200) throw StateError('Perfil no disponible');
+    return ProviderDraft.fromJson(result.body as Map<String, dynamic>);
+  }
+
+  Future<ProviderDraft> saveProvider(ProviderDraft draft) async {
+    final result = await _request(
+      'PUT',
+      '${_api}provider/me',
+      token: _requireToken(),
+      body: draft.toJson(),
+    );
+    if (result.status != 200) throw StateError('No se guardó el perfil');
+    return ProviderDraft.fromJson(result.body as Map<String, dynamic>);
+  }
+
+  Future<void> uploadProviderPhoto(Uint8List bytes, String mime) async {
+    if (bytes.isEmpty ||
+        bytes.length > 2 * 1024 * 1024 ||
+        !['image/jpeg', 'image/png', 'image/webp'].contains(mime)) {
+      throw StateError('Imagen inválida');
+    }
+    final random = Random.secure();
+    final boundary =
+        'siryaxis-${List.generate(24, (_) => random.nextInt(16).toRadixString(16)).join()}';
+    final content = BytesBuilder()
+      ..add(
+        utf8.encode(
+          '--$boundary\r\nContent-Disposition: form-data; name="image"; filename="portfolio"\r\nContent-Type: $mime\r\n\r\n',
+        ),
+      )
+      ..add(bytes)
+      ..add(utf8.encode('\r\n--$boundary--\r\n'));
+    final result = await _request(
+      'POST',
+      '${_api}provider/me/photos',
+      token: _requireToken(),
+      binary: content.takeBytes(),
+      contentType: 'multipart/form-data; boundary=$boundary',
+    );
+    if (result.status != 201) throw StateError('No se guardó la imagen');
+  }
+
+  Future<Uint8List> providerPhoto(String url) async {
+    final uri = Uri.parse(url);
+    if (uri.hasScheme ||
+        uri.hasAuthority ||
+        !uri.path.startsWith('/api/v1/provider/me/photos/')) {
+      throw StateError('Enlace inválido');
+    }
+    final result = await _request(
+      'GET',
+      'http://10.0.2.2:3001$url',
+      token: _requireToken(),
+      readBinary: true,
+    );
+    if (result.status != 200) throw StateError('Imagen no disponible');
+    return result.body as Uint8List;
+  }
+
+  Future<void> removeProviderPhoto(String id) async {
+    final result = await _request(
+      'DELETE',
+      '${_api}provider/me/photos/${Uri.encodeComponent(id)}',
+      token: _requireToken(),
+    );
+    if (result.status != 204) throw StateError('No se pudo retirar la imagen');
   }
 }

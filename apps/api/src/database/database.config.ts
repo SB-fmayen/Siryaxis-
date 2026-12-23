@@ -5,6 +5,7 @@ import { Geography1797768002000 } from "./migrations/1797768002000-geography.js"
 
 import { CatalogEditor1797768003000 } from "./migrations/1797768003000-catalog-editor.js";
 import { ServiceCatalog1797768004000 } from "./migrations/1797768004000-service-catalog.js";
+import { ProviderProfile1797768005000 } from "./migrations/1797768005000-provider-profile.js";
 
 type DatabaseRole = "app" | "owner";
 
@@ -43,6 +44,7 @@ export function databaseOptions(role: DatabaseRole): DataSourceOptions {
       Geography1797768002000,
       CatalogEditor1797768003000,
       ServiceCatalog1797768004000,
+      ProviderProfile1797768005000,
     ],
     migrationsTransactionMode: "all",
     connectTimeoutMS: 2000,

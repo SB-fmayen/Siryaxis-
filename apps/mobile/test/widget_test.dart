@@ -3,10 +3,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:siryaxis/discovery.dart';
 import 'package:siryaxis/main.dart';
 import 'package:siryaxis/local_api.dart';
+import 'package:siryaxis/provider_editor.dart';
+import 'package:siryaxis/provider_models.dart';
 
 class FakeLocalApi extends LocalApi {
   FakeLocalApi({this.currentRole = LocalRole.client});
   final LocalRole currentRole;
+  ProviderDraft? capturedProfile;
+  @override
+  Future<ProviderDraft?> providerProfile() async => capturedProfile;
+  @override
+  Future<ProviderDraft> saveProvider(ProviderDraft draft) async {
+    capturedProfile = draft;
+    return draft;
+  }
+
   @override
   Future<LocalRole> role() async => currentRole;
   @override
@@ -42,6 +53,42 @@ class FakeLocalApi extends LocalApi {
 }
 
 void main() {
+  testWidgets('el editor guarda un perfil con cobertura y tarifa en centavos', (
+    tester,
+  ) async {
+    final api = FakeLocalApi();
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(home: ProviderEditor(api: api)));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nombre visible'),
+      'Perfil sintético',
+    );
+    final save = find.text('Guardar perfil');
+    await tester.scrollUntilVisible(
+      save,
+      350,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(api.capturedProfile?.displayName, 'Perfil sintético');
+    expect(api.capturedProfile?.offers.single.priceFromCentavos, 10000);
+    expect(api.capturedProfile?.coverage.single.municipalityCode, '0135');
+    expect(api.capturedProfile?.hours.single.startMinute, 480);
+    final portfolio = find.text('Portafolio privado');
+    await tester.scrollUntilVisible(
+      portfolio,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(portfolio, findsOneWidget);
+  });
   testWidgets('la navegación administrativa depende del permiso consultado', (
     tester,
   ) async {

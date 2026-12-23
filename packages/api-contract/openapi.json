@@ -878,12 +878,288 @@
           "administración del catálogo"
         ]
       }
+    },
+    "/api/v1/provider/me": {
+      "get": {
+        "operationId": "ProviderController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderProfileDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": "La cuenta aún no tiene un perfil"
+          },
+          "503": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "perfil privado del proveedor"
+        ]
+      },
+      "put": {
+        "operationId": "ProviderController_save",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProviderInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProviderProfileDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "perfil privado del proveedor"
+        ]
+      }
+    },
+    "/api/v1/provider/me/photos": {
+      "post": {
+        "operationId": "ProviderController_upload",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "image"
+                ],
+                "properties": {
+                  "image": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "409": {
+            "description": "El portafolio alcanzó el límite de seis imágenes"
+          },
+          "413": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "perfil privado del proveedor"
+        ]
+      }
+    },
+    "/api/v1/provider/me/photos/{id}": {
+      "get": {
+        "operationId": "ProviderController_photo",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "signature",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "expires",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,12}$"
+            },
+            "description": "Caducidad de la firma en segundos Unix"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/webp": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "perfil privado del proveedor"
+        ]
+      },
+      "delete": {
+        "operationId": "ProviderController_remove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "503": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "perfil privado del proveedor"
+        ]
+      }
     }
   },
   "info": {
     "title": "Siryaxis API",
     "description": "",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "contact": {}
   },
   "tags": [],
@@ -1061,6 +1337,226 @@
           "slug",
           "risk",
           "active"
+        ]
+      },
+      "OfferInput": {
+        "type": "object",
+        "properties": {
+          "serviceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "priceFromCentavos": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 10000000,
+            "example": 15000
+          },
+          "pricingUnit": {
+            "type": "string",
+            "enum": [
+              "hora",
+              "servicio"
+            ]
+          },
+          "modality": {
+            "type": "string",
+            "enum": [
+              "presencial",
+              "remoto",
+              "ambos"
+            ]
+          }
+        },
+        "required": [
+          "serviceId",
+          "priceFromCentavos",
+          "pricingUnit",
+          "modality"
+        ]
+      },
+      "CoverageInput": {
+        "type": "object",
+        "properties": {
+          "municipalityCode": {
+            "type": "string",
+            "example": "0135",
+            "pattern": "^[0-9]{4}$"
+          },
+          "travelFeeCentavos": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000000,
+            "example": 2500
+          }
+        },
+        "required": [
+          "municipalityCode",
+          "travelFeeCentavos"
+        ]
+      },
+      "HoursInput": {
+        "type": "object",
+        "properties": {
+          "weekday": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 7,
+            "description": "1 = lunes, 7 = domingo"
+          },
+          "startMinute": {
+            "type": "number",
+            "example": 480,
+            "minimum": 0,
+            "maximum": 1439
+          },
+          "endMinute": {
+            "type": "number",
+            "example": 1020,
+            "minimum": 1,
+            "maximum": 1440
+          }
+        },
+        "required": [
+          "weekday",
+          "startMinute",
+          "endMinute"
+        ]
+      },
+      "PhotoDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "type": "string",
+            "description": "Ruta temporal que requiere la sesión del propietario"
+          }
+        },
+        "required": [
+          "id",
+          "url"
+        ]
+      },
+      "ProviderProfileDto": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "bio": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "baseMunicipalityCode": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$"
+          },
+          "offers": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferInput"
+            }
+          },
+          "coverage": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoverageInput"
+            }
+          },
+          "hours": {
+            "minItems": 1,
+            "maxItems": 14,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HoursInput"
+            }
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "borrador"
+            ]
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoDto"
+            }
+          }
+        },
+        "required": [
+          "displayName",
+          "bio",
+          "baseMunicipalityCode",
+          "offers",
+          "coverage",
+          "hours",
+          "id",
+          "status",
+          "photos"
+        ]
+      },
+      "ProviderInput": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "bio": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "baseMunicipalityCode": {
+            "type": "string",
+            "pattern": "^[0-9]{4}$"
+          },
+          "offers": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfferInput"
+            }
+          },
+          "coverage": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoverageInput"
+            }
+          },
+          "hours": {
+            "minItems": 1,
+            "maxItems": 14,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HoursInput"
+            }
+          }
+        },
+        "required": [
+          "displayName",
+          "bio",
+          "baseMunicipalityCode",
+          "offers",
+          "coverage",
+          "hours"
         ]
       }
     }

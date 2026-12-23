@@ -14,6 +14,9 @@ import {
   CatalogAdminController,
 } from "./catalog/catalog.controller.js";
 import { CatalogService } from "./catalog/catalog.service.js";
+import { ProviderController } from "./provider/provider.controller.js";
+import { ProviderService } from "./provider/provider.service.js";
+import { ProviderGuard } from "./provider/provider.guard.js";
 
 @Module({
   controllers: [
@@ -23,9 +26,12 @@ import { CatalogService } from "./catalog/catalog.service.js";
     GeographyController,
     CatalogController,
     CatalogAdminController,
+    ProviderController,
   ],
   providers: [
     CatalogEditorGuard,
+    ProviderGuard,
+    ProviderService,
     CatalogService,
     DatabaseService,
     AccountsService,

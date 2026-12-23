@@ -1,0 +1,291 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { NestFactory } from "@nestjs/core";
+import request from "supertest";
+import sharp from "sharp";
+import { DataSource } from "typeorm";
+import { AppModule } from "../dist/app.module.js";
+import { databaseOptions } from "../dist/database/database.config.js";
+import { pilotEnabled } from "../dist/auth/identity.service.js";
+
+test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado", async () => {
+  assert.equal(pilotEnabled(), true);
+  const owner = new DataSource(databaseOptions("owner"));
+  const app = await NestFactory.create(AppModule, {
+    logger: false,
+    abortOnError: false,
+  });
+  const uids = [];
+  const path = "/api/v1/provider/me";
+  const origin = "http://127.0.0.1:" + (process.env.PORT ?? "3001");
+  try {
+    await owner.initialize();
+    await owner.runMigrations();
+    const [permissions] = await owner.query(`SELECT
+      has_column_privilege('siryaxis_app','siryaxis.provider_profile','owner_uid','UPDATE') AS change_owner,
+      has_table_privilege('siryaxis_app','siryaxis.provider_profile','DELETE') AS delete_profile,
+      has_table_privilege('siryaxis_app','siryaxis.provider_photo','UPDATE') AS modify_image`);
+    assert.deepEqual(permissions, {
+      change_owner: false,
+      delete_profile: false,
+      modify_image: false,
+    });
+    await app.init();
+    const api = request(app.getHttpServer());
+    const check = async (req, expected) => {
+      const res = await req;
+      assert.equal(
+        res.status,
+        expected,
+        req.method + " " + new URL(req.url).pathname,
+      );
+      return res;
+    };
+    async function account() {
+      const res = await fetch(
+        "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: "provider-" + randomUUID() + "@example.invalid",
+            password: randomBytes(20).toString("hex"),
+            returnSecureToken: true,
+          }),
+        },
+      );
+      assert.equal(res.status, 200);
+      const result = await res.json();
+      uids.push(result.localId);
+      const token = "Bearer " + result.idToken;
+      await check(
+        api
+          .post("/api/v1/auth/register")
+          .set("Authorization", token)
+          .send({ termsVersion: "demo-v1" }),
+        200,
+      );
+      return { uid: result.localId, token };
+    }
+    const a = await account(),
+      b = await account();
+    const categories = (await check(api.get("/api/v1/categories"), 200)).body;
+    const serviceId = categories.find((c) => c.slug === "plomeria").services[0]
+      .id;
+    const [inactive] = await owner.query(
+      "SELECT id FROM siryaxis.service WHERE active=false ORDER BY id LIMIT 1",
+    );
+    const input = {
+      displayName: "Proveedor sintético A",
+      bio: "Descripción ficticia",
+      baseMunicipalityCode: "0135",
+      offers: [
+        {
+          serviceId,
+          priceFromCentavos: 15000,
+          pricingUnit: "hora",
+          modality: "presencial",
+        },
+      ],
+      coverage: [
+        { municipalityCode: "0136", travelFeeCentavos: 2500 },
+        { municipalityCode: "0201", travelFeeCentavos: 5000 },
+      ],
+      hours: [
+        { weekday: 1, startMinute: 480, endMinute: 720 },
+        { weekday: 1, startMinute: 780, endMinute: 1020 },
+      ],
+    };
+    const get = (person) => api.get(path).set("Authorization", person.token);
+    const put = (person, body) =>
+      api.put(path).set("Authorization", person.token).send(body);
+    await check(api.get(path), 401);
+    await check(get(a), 404);
+    await check(put(a, { ...input, ownerUid: b.uid }), 400);
+    await check(put(a, { ...input, status: "verificado" }), 400);
+    await check(
+      put(a, { ...input, coverage: [...input.coverage, input.coverage[0]] }),
+      400,
+    );
+    await check(
+      put(a, {
+        ...input,
+        coverage: [{ municipalityCode: "9999", travelFeeCentavos: 0 }],
+      }),
+      400,
+    );
+    await check(
+      put(a, {
+        ...input,
+        offers: [{ ...input.offers[0], serviceId: inactive.id }],
+      }),
+      400,
+    );
+    await check(
+      put(a, {
+        ...input,
+        offers: [{ ...input.offers[0], priceFromCentavos: 1.5 }],
+      }),
+      400,
+    );
+    await check(
+      put(a, {
+        ...input,
+        hours: [
+          ...input.hours,
+          { weekday: 1, startMinute: 600, endMinute: 750 },
+        ],
+      }),
+      400,
+    );
+    const first = (await check(put(a, input), 200)).body;
+    assert.equal(first.status, "borrador");
+    assert.deepEqual(first.coverage, input.coverage);
+    assert.deepEqual(first.offers, input.offers);
+    assert.deepEqual(first.hours, input.hours);
+    assert.equal(first.baseMunicipalityCode, "0135");
+    const repeated = await Promise.all([
+      check(put(a, input), 200),
+      check(put(a, input), 200),
+    ]);
+    assert.ok(repeated.every((result) => result.body.id === first.id));
+    await check(get(b), 404);
+    const other = (
+      await check(
+        put(b, { ...input, displayName: "Proveedor sintético B" }),
+        200,
+      )
+    ).body;
+    assert.notEqual(other.id, first.id);
+    assert.equal(
+      (await check(get(a), 200)).body.displayName,
+      input.displayName,
+    );
+    await check(put(b, { ...input, id: first.id }), 400);
+    const session = await check(
+      api
+        .post("/api/v1/auth/session")
+        .set("Authorization", a.token)
+        .set("Origin", origin)
+        .set("X-Siryaxis-Request", "session"),
+      204,
+    );
+    const cookie = session.headers["set-cookie"][0].split(";")[0];
+    await check(api.put(path).set("Cookie", cookie).send(input), 403);
+    await check(
+      api
+        .put(path)
+        .set("Cookie", cookie)
+        .set("Origin", origin)
+        .set("X-Siryaxis-Request", "session")
+        .send(input),
+      200,
+    );
+
+    const makeImage = async (n) =>
+      sharp({
+        create: {
+          width: 30,
+          height: 20,
+          channels: 3,
+          background: { r: n, g: 60, b: 100 },
+        },
+      })
+        .jpeg()
+        .withMetadata({ orientation: 1 })
+        .toBuffer();
+    const image = await makeImage(10);
+    const upload = (person, bytes, mime = "image/jpeg") =>
+      api
+        .post(path + "/photos")
+        .set("Authorization", person.token)
+        .attach("image", bytes, { filename: "fixture", contentType: mime });
+    await check(upload(a, Buffer.from("not an image")), 400);
+    await check(upload(a, image, "image/png"), 400);
+    await check(upload(a, Buffer.alloc(2 * 1024 * 1024 + 1)), 413);
+    const photo = (await check(upload(a, image), 201)).body;
+    const duplicate = (await check(upload(a, image), 201)).body;
+    assert.ok(photo.id === duplicate.id);
+    const response = await check(
+      api.get(photo.url).set("Authorization", a.token),
+      200,
+    );
+    assert.equal(response.headers["content-type"], "image/webp");
+    assert.equal(response.headers["cache-control"], "no-store");
+    const metadata = await sharp(response.body).metadata();
+    assert.equal(metadata.format, "webp");
+    assert.equal(metadata.exif, undefined);
+    await check(api.get(photo.url), 401);
+    await check(api.get(photo.url).set("Authorization", b.token), 403);
+    await check(
+      api.delete(path + "/photos/" + photo.id).set("Authorization", b.token),
+      404,
+    );
+    const tampered =
+      photo.url.slice(0, -1) + (photo.url.endsWith("0") ? "1" : "0");
+    await check(api.get(tampered).set("Authorization", a.token), 403);
+    const realNow = Date.now;
+    try {
+      Date.now = () => realNow() + 6 * 60 * 1000;
+      await check(api.get(photo.url).set("Authorization", a.token), 403);
+    } finally {
+      Date.now = realNow;
+    }
+    for (let i = 1; i <= 5; i++)
+      await check(upload(a, await makeImage(10 + i * 25)), 201);
+    await check(upload(a, await makeImage(250)), 409);
+    assert.equal((await check(get(a), 200)).body.photos.length, 6);
+    assert.equal((await check(get(b), 200)).body.photos.length, 0);
+    await check(
+      api.delete(path + "/photos/" + photo.id).set("Authorization", a.token),
+      204,
+    );
+    await check(api.get(photo.url).set("Authorization", a.token), 404);
+    await owner.query(
+      "UPDATE siryaxis.client_account SET status='suspendida' WHERE uid=$1",
+      [a.uid],
+    );
+    await check(get(a), 403);
+    await check(put(a, input), 403);
+    await owner.query(
+      "UPDATE siryaxis.client_account SET status='activa' WHERE uid=$1",
+      [a.uid],
+    );
+    await check(
+      api.post("/api/v1/auth/logout").set("Authorization", a.token),
+      204,
+    );
+    await check(put(a, input), 401);
+  } finally {
+    try {
+      if (owner.isInitialized && uids.length)
+        await owner.transaction(async (manager) => {
+          for (const table of [
+            "provider_photo",
+            "provider_offer",
+            "provider_coverage",
+            "provider_hours",
+          ]) {
+            await manager.query(
+              "DELETE FROM siryaxis." +
+                table +
+                " WHERE provider_id IN (SELECT id FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::varchar[]))",
+              [uids],
+            );
+          }
+          await manager.query(
+            "DELETE FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::varchar[])",
+            [uids],
+          );
+          await manager.query(
+            "DELETE FROM siryaxis.client_account WHERE uid=ANY($1::varchar[])",
+            [uids],
+          );
+        });
+    } finally {
+      await app.close();
+      if (owner.isInitialized) await owner.destroy();
+    }
+  }
+});

@@ -60,6 +60,13 @@ export class AccountsService {
       throw new ForbiddenException();
   }
 
+  async requireActive(
+    user: DecodedIdToken,
+    transaction?: EntityManager,
+  ): Promise<void> {
+    await this.activeAccount(user, transaction);
+  }
+
   async current(user: DecodedIdToken) {
     const row = await this.activeAccount(user);
     return {
