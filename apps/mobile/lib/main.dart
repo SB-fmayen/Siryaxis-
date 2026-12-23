@@ -4,6 +4,7 @@ import 'discovery.dart';
 import 'local_api.dart';
 import 'login_dialog.dart';
 import 'provider_editor.dart';
+import 'verification_screen.dart';
 
 const forest = Color(0xff153c34);
 const green = Color(0xff245f4b);
@@ -693,21 +694,14 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
         child: const Text('Ingresá para continuar'),
       ),
     const SizedBox(height: 16),
-    const Card(
-      child: Padding(
-        padding: EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SectionTitle('Verificación'),
-            SizedBox(height: 10),
-            StatusLabel('Pendiente'),
-            SizedBox(height: 10),
-            Text('La aprobación del perfil se realiza de forma independiente.'),
-          ],
+    if (role != LocalRole.guest)
+      OutlinedButton(
+        onPressed: () => Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => VerificationScreen(api: api)),
         ),
+        child: const Text('Consultar o enviar mi ficha'),
       ),
-    ),
     const Card(
       child: Padding(
         padding: EdgeInsets.all(18),

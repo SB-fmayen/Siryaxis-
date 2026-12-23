@@ -17,5 +17,7 @@ Desde T09, Siriaco indicó continuar el prototipo únicamente en local con datos
 | T09 | Interfaz web y móvil con identidad, catálogo y selector municipal | GPT-6.2 Sol / Medium |
 | T10 | Perfil, servicios, cobertura, tarifas, horarios y portafolio privado | GPT-6.2 Sol / High |
 | T11 | Verificación de proveedores y revisión administrativa | GPT-6.2 Astra / High |
+| T11-F | Acceso privado, revisión humana, retención y apelación | GPT-6.2 Astra / High |
+| T12 | Membresía de Q50 y vigencia del derecho en el simulador local | GPT-6.2 Sol / High |
 
 Para decisiones de producto, consulta el [documento maestro](https://app.notion.com/p/42ecd10c457781469edfd8c99ad56291).

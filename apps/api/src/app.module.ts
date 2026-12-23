@@ -17,6 +17,8 @@ import { CatalogService } from "./catalog/catalog.service.js";
 import { ProviderController } from "./provider/provider.controller.js";
 import { ProviderService } from "./provider/provider.service.js";
 import { ProviderGuard } from "./provider/provider.guard.js";
+import { VerificationController } from "./verification/verification.controller.js";
+import { VerificationService } from "./verification/verification.service.js";
 
 @Module({
   controllers: [
@@ -27,11 +29,13 @@ import { ProviderGuard } from "./provider/provider.guard.js";
     CatalogController,
     CatalogAdminController,
     ProviderController,
+    VerificationController,
   ],
   providers: [
     CatalogEditorGuard,
     ProviderGuard,
     ProviderService,
+    VerificationService,
     CatalogService,
     DatabaseService,
     AccountsService,

@@ -10,6 +10,14 @@ class FakeLocalApi extends LocalApi {
   FakeLocalApi({this.currentRole = LocalRole.client});
   final LocalRole currentRole;
   ProviderDraft? capturedProfile;
+  Verification? currentVerification;
+  @override
+  Future<Verification?> verification() async => currentVerification;
+  @override
+  Future<void> submitVerification(String requestId) async {
+    currentVerification = (status: 'pendiente', reason: null, expiresAt: null);
+  }
+
   @override
   Future<ProviderDraft?> providerProfile() async => capturedProfile;
   @override
@@ -177,6 +185,23 @@ void main() {
     await tester.tap(find.text('Proveedor'));
     await tester.pumpAndSettle();
     expect(find.text('Q50 / mes'), findsOneWidget);
+    final openVerification = find.text('Consultar o enviar mi ficha');
+    await tester.ensureVisible(openVerification);
+    await tester.tap(openVerification);
+    await tester.pumpAndSettle();
+    expect(find.text('Aún no has enviado una ficha.'), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Enviar ficha sintética'),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.tap(find.byType(Checkbox));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enviar ficha sintética'));
+    await tester.pumpAndSettle();
     expect(find.text('Pendiente'), findsOneWidget);
   });
 }

@@ -15,6 +15,7 @@ interface Account {
   terms_version: string;
   logout_epoch: string;
   catalog_editor: boolean;
+  verification_reviewer: boolean;
 }
 @Injectable()
 export class AccountsService {
@@ -40,7 +41,7 @@ export class AccountsService {
     transaction?: EntityManager,
   ) {
     const sql =
-      "SELECT role,status,terms_version,logout_epoch,catalog_editor FROM siryaxis.client_account WHERE uid=$1";
+      "SELECT role,status,terms_version,logout_epoch,catalog_editor,verification_reviewer FROM siryaxis.client_account WHERE uid=$1";
     const [row] = transaction
       ? await transaction.query<Account[]>(sql + " FOR SHARE", [user.uid])
       : await this.query<Account[]>(sql, [user.uid]);
@@ -65,6 +66,18 @@ export class AccountsService {
     transaction?: EntityManager,
   ): Promise<void> {
     await this.activeAccount(user, transaction);
+  }
+
+  async requireVerificationReviewer(
+    user: DecodedIdToken,
+    transaction?: EntityManager,
+  ): Promise<void> {
+    const row = await this.activeAccount(user, transaction);
+    if (
+      !row.verification_reviewer ||
+      user.firebase?.sign_in_second_factor !== "phone"
+    )
+      throw new ForbiddenException();
   }
 
   async current(user: DecodedIdToken) {

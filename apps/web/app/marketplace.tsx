@@ -507,10 +507,18 @@ export default function Marketplace() {
             <div className="provider-grid">
               <article className="provider-card status-card">
                 <h2>Verificación</h2>
-                <span className="status-tag">Pendiente</span>
-                <p>
-                  La aprobación del perfil se realiza de forma independiente.
-                </p>
+                <a
+                  className="text-button"
+                  href={
+                    session === "guest"
+                      ? loginUrl
+                      : loginUrl + "verification.html"
+                  }
+                >
+                  {session === "guest"
+                    ? "Ingresá para ver tu expediente"
+                    : "Consultar o enviar mi ficha"}
+                </a>
               </article>
               <article className="provider-card status-card">
                 <h2>Membresía</h2>

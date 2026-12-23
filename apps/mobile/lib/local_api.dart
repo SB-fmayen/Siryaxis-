@@ -26,6 +26,8 @@ typedef Catalog = ({
 
 enum LocalRole { guest, client, operator }
 
+typedef Verification = ({String status, String? reason, DateTime? expiresAt});
+
 class MfaChallenge {
   const MfaChallenge(this.pending, this.enrollment, this.session);
   final String pending, enrollment, session;
@@ -326,6 +328,63 @@ class LocalApi {
       contentType: 'multipart/form-data; boundary=$boundary',
     );
     if (result.status != 201) throw StateError('No se guardó la imagen');
+  }
+
+  Future<Verification?> verification() async {
+    final response = await _request(
+      'GET',
+      '${_api}provider/me/verification',
+      token: _requireToken(),
+    );
+    if (response.status != 200) {
+      throw StateError('No se pudo consultar tu expediente.');
+    }
+    final data = response.body['current'] as Map<String, dynamic>?;
+    if (data == null) return null;
+    return (
+      status: data['status'] as String,
+      reason: data['reason'] as String?,
+      expiresAt: DateTime.tryParse(data['expiresAt'] as String? ?? '')
+          ?.toLocal(),
+    );
+  }
+
+  Future<void> submitVerification(String requestId) async {
+    final token = _requireToken();
+    const path = '${_api}provider/me/verification';
+    final template = await _request(
+      'GET',
+      '$path/sample',
+      token: token,
+      readBinary: true,
+    );
+    if (template.status != 200) {
+      throw StateError('Ficha de prueba no disponible.');
+    }
+    final boundary = 'siryaxis-$requestId';
+    final data = BytesBuilder()
+      ..add(
+        utf8.encode(
+          '--$boundary\r\nContent-Disposition: form-data; name="consentVersion"\r\n\r\nverificacion-demo-v1\r\n'
+          '--$boundary\r\nContent-Disposition: form-data; name="requestId"\r\n\r\n$requestId\r\n'
+          '--$boundary\r\nContent-Disposition: form-data; name="evidence"; filename="ficha.txt"\r\nContent-Type: text/plain\r\n\r\n',
+        ),
+      )
+      ..add(template.body as Uint8List)
+      ..add(utf8.encode('\r\n--$boundary--\r\n'));
+    final result = await _request(
+      'POST',
+      path,
+      token: token,
+      binary: data.takeBytes(),
+      contentType: 'multipart/form-data; boundary=$boundary',
+    );
+    if (result.status != 200) {
+      final message = result.body is Map ? result.body['message'] : null;
+      throw StateError(
+        message is String ? message : 'No se pudo enviar la ficha.',
+      );
+    }
   }
 
   Future<Uint8List> providerPhoto(String url) async {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { NestFactory } from "@nestjs/core";
 import request from "supertest";
+import { verifyReviewerPilot } from "./verification-flow.mjs";
 import { DataSource } from "typeorm";
 import { AppModule } from "../dist/app.module.js";
 import { databaseOptions } from "../dist/database/database.config.js";
@@ -38,7 +39,7 @@ async function message(collection, match) {
   assert.ok(record, "Mensaje de demostración disponible");
   return record;
 }
-test("la edición del catálogo exige cuenta activa, permiso vigente y MFA", async () => {
+test("la edición del catálogo exige cuenta activa, permiso vigente y MFA", async (t) => {
   assert.equal(pilotEnabled(), true);
   const app = await NestFactory.create(AppModule, {
     logger: false,
@@ -184,6 +185,18 @@ test("la edición del catálogo exige cuenta activa, permiso vigente y MFA", asy
     await access(browser(), 204);
     const adminList = await api.get(admin).set("Authorization", bearer);
     assert.equal(adminList.status, 200);
+    await t.test(
+      "T11 exige permiso de revisión independiente y audita el expediente sintético",
+      () =>
+        verifyReviewerPilot({
+          api,
+          owner,
+          uid,
+          firstFactor,
+          bearer,
+          browserCookie,
+        }),
+    );
     assert.ok(
       adminList.body.some(
         (c) => c.slug === "electricidad" && c.risk === "alto" && !c.active,

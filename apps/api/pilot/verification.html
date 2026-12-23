@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es-GT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Verificación de proveedor · Siryaxis</title>
+    <link rel="stylesheet" href="./provider.css" />
+    <script type="module" src="./verification.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="./provider.html">Mi perfil</a><a href="./">Mi sesión</a>
+    </header>
+    <main>
+      <h1>Verificación del proveedor</h1>
+      <p id="message" role="status"></p>
+      <section>
+        <h2>Mi expediente</h2>
+        <p id="current"></p>
+        <form id="submission" hidden>
+          <p>
+            Con el perfil guardado y los contactos de prueba verificados,
+            descargá la ficha de muestra y adjuntala aquí.
+          </p>
+          <a href="/api/v1/provider/me/verification/sample" download
+            >Descargar ficha sintética</a
+          >
+          <label
+            >Ficha de prueba
+            <input
+              name="evidence"
+              type="file"
+              accept=".txt,text/plain"
+              required
+          /></label>
+          <label
+            ><input name="consent" type="checkbox" required /> Autorizo la
+            revisión de mi ficha sintética en el piloto local
+            (verificacion-demo-v1).</label
+          >
+          <button>Enviar a revisión</button>
+        </form>
+      </section>
+      <section id="review" hidden>
+        <h2>Bandeja de revisión</h2>
+        <p>
+          Tomá un expediente para consultar su ficha. Cada consulta y decisión
+          queda registrada.
+        </p>
+        <div id="queue"></div>
+        <button id="more" type="button" hidden>Ver más expedientes</button>
+      </section>
+      <button type="button" id="refresh">Actualizar</button>
+    </main>
+  </body>
+</html>

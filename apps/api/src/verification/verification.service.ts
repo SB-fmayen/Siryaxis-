@@ -1,0 +1,241 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import type { DecodedIdToken } from "firebase-admin/auth";
+import type { EntityManager } from "typeorm";
+import { AccountsService } from "../auth/accounts.service.js";
+import { DatabaseService } from "../database/database.service.js";
+import {
+  effectiveStatus,
+  requireTransition,
+  type VerificationDecision,
+  type VerificationState,
+} from "./verification-state.js";
+
+export const consentVersion = "verificacion-demo-v1";
+export const sample =
+  "SIRYAXIS QA\nFicha ficticia de verificacion. Sin datos personales.\n";
+export const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+interface CaseRow extends VerificationState {
+  id: string;
+  reason: string | null;
+  reviewer: string | null;
+  createdAt: Date;
+}
+const columns = `c.id,c.status,c.reason,c.reviewer_uid AS reviewer,c.created_at AS "createdAt",c.expires_at AS "expiresAt"`;
+function summary(row: CaseRow, now: Date) {
+  return {
+    id: row.id,
+    status: effectiveStatus(row, now),
+    reason: row.reason,
+    expiresAt: row.expiresAt,
+    createdAt: row.createdAt,
+  };
+}
+type User = DecodedIdToken | undefined;
+
+@Injectable()
+export class VerificationService {
+  constructor(
+    private readonly database: DatabaseService,
+    private readonly accounts: AccountsService,
+  ) {}
+
+  private async transaction<T>(
+    user: User,
+    reviewer: boolean,
+    work: (db: EntityManager, user: DecodedIdToken) => Promise<T>,
+  ) {
+    if (!user) throw new ForbiddenException();
+    try {
+      const source = await this.database.connect();
+      return await source.transaction(async (db) => {
+        if (reviewer) await this.accounts.requireVerificationReviewer(user, db);
+        else await this.accounts.requireActive(user, db);
+        return work(db, user);
+      });
+    } catch (error) {
+      if (error instanceof HttpException) throw error;
+      throw new ServiceUnavailableException("Verificación no disponible");
+    }
+  }
+
+  private async audit(
+    db: EntityManager,
+    uid: string,
+    id: string | null,
+    action: string,
+    reason: string | null = null,
+  ) {
+    await db.query(
+      "INSERT INTO siryaxis.verification_audit(actor_uid,case_id,action,reason) VALUES($1,$2,$3,$4)",
+      [uid, id, action, reason],
+    );
+  }
+
+  current(user: User) {
+    return this.transaction(user, false, async (db, actor) => {
+      const [row] = await db.query<CaseRow[]>(
+        `SELECT ${columns} FROM siryaxis.verification_case c JOIN siryaxis.provider_profile p ON p.id=c.provider_id WHERE p.owner_uid=$1 ORDER BY c.created_at DESC,c.id DESC LIMIT 1`,
+        [actor.uid],
+      );
+      await this.audit(db, actor.uid, row?.id ?? null, "consulta_titular");
+      return row ? summary(row, new Date()) : null;
+    });
+  }
+
+  submit(
+    user: User,
+    fields: Record<string, unknown>,
+    file?: { buffer: Buffer; mimetype: string },
+  ) {
+    const content = Buffer.from(sample);
+    if (
+      !file ||
+      file.mimetype !== "text/plain" ||
+      !file.buffer.equals(content) ||
+      Object.keys(fields).length !== 2 ||
+      fields.consentVersion !== consentVersion ||
+      typeof fields.requestId !== "string" ||
+      !uuidPattern.test(fields.requestId)
+    )
+      throw new BadRequestException(
+        "Usa la ficha sintética y acepta la revisión de prueba",
+      );
+    return this.transaction(user, false, async (db, actor) => {
+      if (
+        actor.email_verified !== true ||
+        !/^\+502\d{8}$/.test(actor.phone_number ?? "")
+      )
+        throw new ForbiddenException(
+          "Verifica los contactos de la cuenta de prueba",
+        );
+      const [profile] = await db.query<{ id: string }[]>(
+        "SELECT id FROM siryaxis.provider_profile WHERE owner_uid=$1 FOR UPDATE",
+        [actor.uid],
+      );
+      if (!profile)
+        throw new ConflictException("Completa primero el perfil de proveedor");
+      const [existing] = await db.query<CaseRow[]>(
+        `SELECT ${columns} FROM siryaxis.verification_case c WHERE provider_id=$1 AND request_id=$2`,
+        [profile.id, fields.requestId],
+      );
+      if (existing) {
+        await this.audit(db, actor.uid, existing.id, "reintento_envio");
+        return summary(existing, new Date());
+      }
+      const [latest] = await db.query<CaseRow[]>(
+        `SELECT ${columns} FROM siryaxis.verification_case c WHERE provider_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1 FOR UPDATE`,
+        [profile.id],
+      );
+      if (
+        latest &&
+        !["rechazado", "revocado", "expirado"].includes(
+          effectiveStatus(latest, new Date()),
+        )
+      )
+        throw new ConflictException(
+          "Ya hay una verificación abierta o vigente",
+        );
+      const [row] = await db.query<CaseRow[]>(
+        `INSERT INTO siryaxis.verification_case AS c(provider_id,request_id,consent_version) VALUES($1,$2,$3) RETURNING ${columns}`,
+        [profile.id, fields.requestId, consentVersion],
+      );
+      await db.query(
+        "INSERT INTO siryaxis.verification_evidence(case_id,content) VALUES($1,$2)",
+        [row.id, content],
+      );
+      await this.audit(db, actor.uid, row.id, "envio");
+      return summary(row, new Date());
+    });
+  }
+
+  queue(user: User, after?: string) {
+    if (
+      after !== undefined &&
+      (typeof after !== "string" || !uuidPattern.test(after))
+    )
+      throw new BadRequestException("Cursor inválido");
+    return this.transaction(user, true, async (db, actor) => {
+      const rows = await db.query<CaseRow[]>(
+        `SELECT ${columns} FROM siryaxis.verification_case c JOIN siryaxis.provider_profile p ON p.id=c.provider_id
+        WHERE p.owner_uid<>$1 AND (c.status='pendiente' OR (c.reviewer_uid=$1 AND (c.status='en_revision' OR (c.status='aprobado' AND c.expires_at>clock_timestamp()))))
+        AND ($2::uuid IS NULL OR c.id>$2) ORDER BY c.id LIMIT 26`,
+        [actor.uid, after ?? null],
+      );
+      const page = rows.slice(0, 25);
+      await this.audit(db, actor.uid, null, "consulta_bandeja");
+      if (page.length)
+        await db.query(
+          "INSERT INTO siryaxis.verification_audit(actor_uid,case_id,action) SELECT $1,id,'consulta_resumen' FROM unnest($2::uuid[]) AS id",
+          [actor.uid, page.map((row) => row.id)],
+        );
+      return {
+        items: page.map((row) => summary(row, new Date())),
+        next: rows.length > 25 ? page[24].id : null,
+      };
+    });
+  }
+
+  async evidence(user: User, id: string) {
+    const content = await this.transaction(user, true, async (db, actor) => {
+      const [row] = await db.query<{ content: Buffer }[]>(
+        `SELECT e.content FROM siryaxis.verification_evidence e JOIN siryaxis.verification_case c ON c.id=e.case_id JOIN siryaxis.provider_profile p ON p.id=c.provider_id
+        WHERE c.id=$1 AND p.owner_uid<>$2 AND c.reviewer_uid=$2 AND c.status='en_revision' FOR SHARE OF c`,
+        [id, actor.uid],
+      );
+      await this.audit(
+        db,
+        actor.uid,
+        row ? id : null,
+        row ? "lectura_ficha" : "lectura_denegada",
+      );
+      return row?.content;
+    });
+    if (!content) throw new NotFoundException();
+    return content;
+  }
+
+  decide(user: User, id: string, decision: VerificationDecision) {
+    return this.transaction(user, true, async (db, actor) => {
+      const [row] = await db.query<CaseRow[]>(
+        `SELECT ${columns} FROM siryaxis.verification_case c JOIN siryaxis.provider_profile p ON p.id=c.provider_id
+        WHERE c.id=$1 AND p.owner_uid<>$2 AND (c.reviewer_uid IS NULL OR c.reviewer_uid=$2) FOR UPDATE OF c`,
+        [id, actor.uid],
+      );
+      if (!row) throw new NotFoundException();
+      const now = new Date();
+      if (
+        effectiveStatus(row, now) === decision.status &&
+        row.reason === decision.reason &&
+        row.expiresAt?.getTime() === decision.expiresAt?.getTime()
+      ) {
+        await this.audit(db, actor.uid, id, "consulta_decision_previa");
+        return summary(row, now);
+      }
+      requireTransition(row, decision, now);
+      if (row.status === "en_revision") {
+        const [opened] = await db.query(
+          "SELECT 1 FROM siryaxis.verification_audit WHERE case_id=$1 AND actor_uid=$2 AND action='lectura_ficha' LIMIT 1",
+          [id, actor.uid],
+        );
+        if (!opened)
+          throw new ConflictException("Consulta la ficha antes de resolver");
+      }
+      await db.query(
+        "UPDATE siryaxis.verification_case SET reviewer_uid=$2,status=$3,reason=$4,expires_at=$5 WHERE id=$1",
+        [id, actor.uid, decision.status, decision.reason, decision.expiresAt],
+      );
+      await this.audit(db, actor.uid, id, decision.status, decision.reason);
+      return summary({ ...row, ...decision }, now);
+    });
+  }
+}
