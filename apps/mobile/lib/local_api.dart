@@ -27,6 +27,16 @@ typedef Catalog = ({
 enum LocalRole { guest, client, operator }
 
 typedef Verification = ({String status, String? reason, DateTime? expiresAt});
+typedef Appeal = ({
+  String id,
+  String caseId,
+  String state,
+  String adverse,
+  String reason,
+  String? resolutionReason,
+  DateTime deadline,
+});
+typedef AppealPage = ({List<Appeal> items, String? next});
 
 class MfaChallenge {
   const MfaChallenge(this.pending, this.enrollment, this.session);
@@ -383,6 +393,52 @@ class LocalApi {
       final message = result.body is Map ? result.body['message'] : null;
       throw StateError(
         message is String ? message : 'No se pudo enviar la ficha.',
+      );
+    }
+  }
+
+  Future<AppealPage> appeals({String? after}) async {
+    final url = Uri.parse('${_api}provider/me/appeals')
+        .replace(queryParameters: after == null ? null : {'after': after});
+    final result = await _request(
+      'GET',
+      url.toString(),
+      token: _requireToken(),
+    );
+    if (result.status != 200) {
+      throw StateError('No se pudieron consultar tus apelaciones.');
+    }
+    final data = result.body as Map<String, dynamic>;
+    return (
+      items: (data['items'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(
+            (row) => (
+              id: row['id'] as String,
+              caseId: row['caseId'] as String,
+              state: row['state'] as String,
+              adverse: row['adverse'] as String,
+              reason: row['reason'] as String,
+              resolutionReason: row['resolutionReason'] as String?,
+              deadline: DateTime.parse(row['deadline'] as String).toLocal(),
+            ),
+          )
+          .toList(),
+      next: data['next'] as String?,
+    );
+  }
+
+  Future<void> openAppeal(String id) async {
+    final response = await _request(
+      'PUT',
+      '${_api}provider/me/appeals/${Uri.encodeComponent(id)}',
+      token: _requireToken(),
+    );
+    if (response.status != 204) {
+      throw StateError(
+        response.status == 409
+            ? 'Venció el plazo para apelar.'
+            : 'No se pudo presentar la apelación.',
       );
     }
   }

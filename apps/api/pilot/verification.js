@@ -137,6 +137,10 @@ async function page(cursor) {
   get("more").hidden = !next;
 }
 async function refresh() {
+  for (const id of ["own-appeals", "review-appeals"]) {
+    get(id).hidden = true;
+    get(id).querySelector("div").replaceChildren();
+  }
   get("submission").hidden = true;
   get("review").hidden = true;
   get("queue").replaceChildren();
@@ -149,6 +153,114 @@ async function refresh() {
     current && !["rechazado", "revocado", "expirado"].includes(current.status),
   );
   await page(null);
+  await appealPage(false);
+  if (!get("review").hidden) await appealPage(true);
+}
+
+const appealStates = {
+  disponible: "Podés apelar",
+  plazo_cerrado: "Plazo cerrado",
+  abierta: "Apelación presentada",
+  en_revision: "Apelación en revisión",
+  confirmada: "Decisión confirmada",
+  rectificada: "Decisión rectificada",
+};
+async function appealPage(reviewer, after) {
+  const section = get(reviewer ? "review-appeals" : "own-appeals");
+  const path = reviewer
+    ? "/api/v1/admin/appeals"
+    : "/api/v1/provider/me/appeals";
+  const list = section.querySelector("div");
+  const result = await (
+    await call(path + (after ? "?after=" + encodeURIComponent(after) : ""))
+  ).json();
+  if (!after) list.replaceChildren();
+  list.querySelector("[data-next]")?.remove();
+  section.hidden = !result.items.length && !after;
+  for (const item of result.items) {
+    const card = document.createElement("article"),
+      title = document.createElement("h3"),
+      details = document.createElement("p");
+    title.textContent = "Expediente " + item.caseId;
+    details.textContent = [
+      labels[item.adverse],
+      labels[item.reason],
+      appealStates[item.state],
+      labels[item.resolutionReason],
+      item.state === "disponible" &&
+        "Hasta el " + new Date(item.deadline).toLocaleString("es-GT"),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    card.append(title, details);
+    list.append(card);
+    const url = path + "/" + item.id;
+    async function put(suffix, body) {
+      return call(url + suffix, {
+        method: "PUT",
+        headers: {
+          "X-Siryaxis-Request": "session",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    }
+    if (!reviewer && item.state === "disponible")
+      button(card, "Solicitar segunda revisión", async () => {
+        await put("", {});
+        await refresh();
+      });
+    if (reviewer) {
+      const review = document.createElement("div");
+      card.append(review);
+      button(card, "Abrir apelación y consultar ficha", async () => {
+        const data = await (await put("/review", {})).json();
+        const evidence = document.createElement("pre");
+        evidence.textContent =
+          data.evidence ??
+          "Ficha eliminada por retención. Se conserva el dictamen.";
+        const label = document.createElement("label"),
+          date = document.createElement("input");
+        date.type = "datetime-local";
+        label.textContent = "Vencimiento en caso de rectificación";
+        label.append(date);
+        review.replaceChildren(evidence, label);
+        async function resolve(body) {
+          await put("/decision", body);
+          await refresh();
+        }
+        button(review, "Mantener decisión por ficha inconsistente", () =>
+          resolve({
+            status: "rechazado",
+            reason: "evidencia_demo_inconsistente",
+          }),
+        );
+        button(review, "Mantener decisión por ficha incompleta", () =>
+          resolve({ status: "rechazado", reason: "evidencia_demo_incompleta" }),
+        );
+        button(review, "Rectificar por ficha conforme", () => {
+          if (!date.value || new Date(date.value) <= new Date())
+            throw new Error("Seleccioná un vencimiento futuro.");
+          return resolve({
+            status: "aprobado",
+            reason: "evidencia_demo_conforme",
+            expiresAt: new Date(date.value).toISOString(),
+          });
+        });
+      });
+    }
+  }
+  if (result.next) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.dataset.next = "";
+    more.textContent = "Ver más apelaciones";
+    more.addEventListener(
+      "click",
+      run(() => appealPage(reviewer, result.next)),
+    );
+    list.append(more);
+  }
 }
 get("submission").addEventListener("submit", (event) => {
   event.preventDefault();

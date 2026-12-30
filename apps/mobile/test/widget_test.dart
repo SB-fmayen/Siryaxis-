@@ -5,12 +5,34 @@ import 'package:siryaxis/main.dart';
 import 'package:siryaxis/local_api.dart';
 import 'package:siryaxis/provider_editor.dart';
 import 'package:siryaxis/provider_models.dart';
+import 'package:siryaxis/verification_screen.dart';
 
 class FakeLocalApi extends LocalApi {
   FakeLocalApi({this.currentRole = LocalRole.client});
   final LocalRole currentRole;
   ProviderDraft? capturedProfile;
   Verification? currentVerification;
+  @override
+  Future<AppealPage> appeals({String? after}) async =>
+      (items: appealRows, next: null);
+  List<Appeal> appealRows = [];
+  @override
+  Future<void> openAppeal(String id) async {
+    final row = appealRows.single;
+    expect(id, row.id);
+    appealRows = [
+      (
+        id: id,
+        caseId: row.caseId,
+        state: 'abierta',
+        adverse: row.adverse,
+        reason: row.reason,
+        resolutionReason: null,
+        deadline: row.deadline,
+      ),
+    ];
+  }
+
   @override
   Future<Verification?> verification() async => currentVerification;
   @override
@@ -61,6 +83,29 @@ class FakeLocalApi extends LocalApi {
 }
 
 void main() {
+  testWidgets(
+    'apela el rechazo propio y muestra el resultado de la solicitud',
+    (tester) async {
+      final api = FakeLocalApi()
+        ..appealRows = [
+          (
+            id: 'demo',
+            caseId: 'caso',
+            state: 'disponible',
+            adverse: 'rechazado',
+            reason: 'evidencia_demo_incompleta',
+            resolutionReason: null,
+            deadline: DateTime(2030, 1, 1),
+          ),
+        ];
+      await tester.pumpWidget(MaterialApp(home: VerificationScreen(api: api)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Solicitar segunda revisión'));
+      await tester.pumpAndSettle();
+      expect(find.text('Apelación presentada'), findsOneWidget);
+      expect(find.text('Solicitar segunda revisión'), findsNothing);
+    },
+  );
   testWidgets('el editor guarda un perfil con cobertura y tarifa en centavos', (
     tester,
   ) async {

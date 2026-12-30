@@ -13,6 +13,8 @@ class VerificationScreen extends StatefulWidget {
 
 class _VerificationScreenState extends State<VerificationScreen> {
   Verification? current;
+  List<Appeal> appeals = [];
+  String? next;
   bool consent = false, busy = false, loaded = false;
   String? error;
   String? requestId;
@@ -44,21 +46,29 @@ class _VerificationScreenState extends State<VerificationScreen> {
     refresh();
   }
 
-  Future<void> refresh({bool submit = false}) async {
+  Future<void> refresh({
+    bool submit = false,
+    String? appeal,
+    bool more = false,
+  }) async {
     setState(() {
       busy = true;
       error = null;
     });
     try {
+      if (appeal != null) await widget.api.openAppeal(appeal);
       if (submit) {
         await widget.api.submitVerification(requestId ??= newRequestId());
         requestId = null;
         consent = false;
       }
       final result = await widget.api.verification();
+      final page = await widget.api.appeals(after: more ? next : null);
       if (mounted) {
         setState(() {
           current = result;
+          appeals = more ? [...appeals, ...page.items] : page.items;
+          next = page.next;
           loaded = true;
         });
       }
@@ -97,6 +107,34 @@ class _VerificationScreenState extends State<VerificationScreen> {
             ),
           if (item?.reason != null) Text(labels[item!.reason] ?? item.reason!),
           if (item?.expiresAt != null) Text('Vence el ${item!.expiresAt}'),
+          if (appeals.isNotEmpty) const Text('Mis apelaciones'),
+          for (final appeal in appeals) ...[
+            Text('Expediente ${appeal.caseId}'),
+            Text(
+              '${labels[appeal.adverse]} · ${labels[appeal.reason] ?? appeal.reason}',
+            ),
+            Text(switch (appeal.state) {
+              'disponible' => 'Podés apelar hasta ${appeal.deadline}',
+              'plazo_cerrado' => 'Plazo cerrado',
+              'abierta' => 'Apelación presentada',
+              'en_revision' => 'Apelación en revisión',
+              'confirmada' => 'Decisión confirmada',
+              'rectificada' => 'Decisión rectificada',
+              _ => appeal.state,
+            }),
+            if (appeal.resolutionReason != null)
+              Text(labels[appeal.resolutionReason] ?? appeal.resolutionReason!),
+            if (appeal.state == 'disponible')
+              OutlinedButton(
+                onPressed: busy ? null : () => refresh(appeal: appeal.id),
+                child: const Text('Solicitar segunda revisión'),
+              ),
+          ],
+          if (next != null)
+            TextButton(
+              onPressed: busy ? null : () => refresh(more: true),
+              child: const Text('Ver más apelaciones'),
+            ),
           if (canSubmit) ...[
             const Text(
               'El piloto adjunta una ficha sintética. Se requieren un perfil guardado y contactos verificados de prueba.',

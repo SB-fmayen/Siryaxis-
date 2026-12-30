@@ -1481,12 +1481,287 @@
           "verificación privada del piloto"
         ]
       }
+    },
+    "/api/v1/provider/me/appeals": {
+      "get": {
+        "operationId": "AppealsController_own",
+        "parameters": [
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppealsPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "apelaciones privadas del piloto"
+        ]
+      }
+    },
+    "/api/v1/provider/me/appeals/{id}": {
+      "put": {
+        "operationId": "AppealsController_open",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "apelaciones privadas del piloto"
+        ]
+      }
+    },
+    "/api/v1/admin/appeals": {
+      "get": {
+        "operationId": "AppealsController_queue",
+        "parameters": [
+          {
+            "name": "after",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppealsPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "apelaciones privadas del piloto"
+        ]
+      }
+    },
+    "/api/v1/admin/appeals/{id}/review": {
+      "put": {
+        "operationId": "AppealsController_read",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppealEvidence"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "apelaciones privadas del piloto"
+        ]
+      }
+    },
+    "/api/v1/admin/appeals/{id}/decision": {
+      "put": {
+        "operationId": "AppealsController_resolve",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "status",
+                  "reason"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "aprobado",
+                      "rechazado"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "evidencia_demo_conforme",
+                      "evidencia_demo_incompleta",
+                      "evidencia_demo_inconsistente"
+                    ]
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time",
+                    "description": "Solo al rectificar y aprobar, UTC con milisegundos"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "409": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "apelaciones privadas del piloto"
+        ]
+      }
     }
   },
   "info": {
     "title": "Siryaxis API",
     "description": "",
-    "version": "1.6.0",
+    "version": "1.7.0",
     "contact": {}
   },
   "tags": [],
@@ -1961,6 +2236,99 @@
         "required": [
           "items",
           "next"
+        ]
+      },
+      "Appeal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "adverse": {
+            "type": "string",
+            "enum": [
+              "rechazado",
+              "revocado"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "resolutionReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "disponible",
+              "plazo_cerrado",
+              "abierta",
+              "en_revision",
+              "confirmada",
+              "rectificada"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "caseId",
+          "adverse",
+          "reason",
+          "resolutionReason",
+          "deadline",
+          "state",
+          "expiresAt"
+        ]
+      },
+      "AppealsPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Appeal"
+            }
+          },
+          "next": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "items",
+          "next"
+        ]
+      },
+      "AppealEvidence": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "reason",
+          "evidence"
         ]
       }
     }

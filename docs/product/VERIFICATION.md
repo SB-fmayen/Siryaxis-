@@ -30,4 +30,26 @@ La vista interna `siryaxis.verified_provider` devuelve únicamente IDs con aprob
 | GET | `/admin/verifications/:id/evidence` | Lectura auditada de la ficha durante la revisión asignada. |
 | PUT | `/admin/verifications/:id/decision` | Tomar, aprobar, rechazar o revocar. |
 
-El contrato OpenAPI 1.6 documenta los campos. El recorrido de integración configura contactos y MFA en Firebase Emulator, concede temporalmente el permiso a una cuenta sintética y limpia sus expedientes y eventos al terminar. La resolución de apelaciones, la política de retención y la revisión legal de documentación auténtica corresponden a T11-F. Un nuevo envío conserva la decisión anterior.
+El contrato OpenAPI 1.7 documenta los campos. Los recorridos de integración configuran contactos y MFA en Firebase Emulator y retiran las cuentas y expedientes sintéticos al terminar.
+
+## Apelación y retención de la ficha sintética
+
+Ante un rechazo o revocación, el titular dispone de 30 días desde la decisión para pedir una segunda revisión. Puede hacerlo en **Mis apelaciones** en web o Android, incluso si después presentó otro expediente. Las decisiones anteriores a la migración usan la fecha del evento de auditoría correspondiente. Si falta esa fecha, el plazo empieza con la migración.
+
+En la bandeja web, un revisor autorizado con MFA, distinto del titular y del autor de la decisión, abre la apelación y consulta la ficha o el dictamen disponible. Solo el revisor que la tomó puede resolverla. Al confirmar o rectificar indica el motivo. Si rectifica el expediente actual, debe indicar una vigencia futura y el proveedor vuelve a cumplir el requisito de verificación. Una rectificación histórica queda visible para el titular y conserva el estado del expediente más reciente.
+
+| Situación | Momento a partir del cual se puede retirar la ficha |
+| --- | --- |
+| Rechazo o revocación sin apelación | 30 días después del cierre del plazo de 30 días para apelar. |
+| Apelación abierta o en revisión | La ficha se conserva durante toda la revisión. |
+| Apelación resuelta | 30 días después de la resolución. Si hay más de una decisión sobre la misma ficha, deben haber vencido todos los plazos. |
+
+Cada día de prueba equivale a 24 horas. La API local en desarrollo revisa vencimientos al arrancar y cada hora mientras funciona. Si tiene expedientes acumulados, procesa lotes de hasta 100. El borrado se limita a la plantilla sintética exacta con consentimiento de la versión del piloto. PostgreSQL conserva el expediente, las decisiones, sus motivos, los eventos de acceso y la fecha de retiro. Si hay una revocación posterior al retiro de la ficha, el revisor podrá consultar el dictamen conservado. Los plazos y procesos para documentos auténticos requieren revisión legal y de seguridad.
+
+| Método | Ruta desde `/api/v1` | Uso |
+| --- | --- | --- |
+| GET | `/provider/me/appeals` | Historial del titular con motivo, plazo y resolución. |
+| PUT | `/provider/me/appeals/:id` | Presentar una apelación dentro de plazo, con reintentos idempotentes. |
+| GET | `/admin/appeals` | Bandeja privada de apelaciones pendientes de revisión independiente. |
+| PUT | `/admin/appeals/:id/review` | Tomar la apelación y registrar la lectura privada. |
+| PUT | `/admin/appeals/:id/decision` | Confirmar o rectificar con motivo. |

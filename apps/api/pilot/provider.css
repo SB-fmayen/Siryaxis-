@@ -107,7 +107,10 @@ button:disabled {
   overflow-wrap: anywhere;
 }
 #queue h3,
-#queue pre {
+#queue pre,
+#own-appeals h3,
+#review-appeals h3,
+#review-appeals pre {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

@@ -42,6 +42,28 @@ function summary(row: CaseRow, now: Date) {
 }
 type User = DecodedIdToken | undefined;
 
+interface AppealRow {
+  id: string;
+  caseId: string;
+  adverse: string;
+  reason: string;
+  resolutionReason: string | null;
+  deadline: Date;
+  state:
+    | "disponible"
+    | "plazo_cerrado"
+    | "abierta"
+    | "en_revision"
+    | "confirmada"
+    | "rectificada";
+  expiresAt: Date | null;
+}
+const appealColumns = `a.id,a.case_id AS "caseId",a.adverse,a.reason,a.resolution_reason AS "resolutionReason",a.deadline,a.expires_at AS "expiresAt",
+  CASE WHEN a.outcome IS NOT NULL THEN a.outcome WHEN a.reviewer IS NOT NULL THEN 'en_revision'
+  WHEN a.opened_at IS NOT NULL THEN 'abierta' WHEN a.deadline>clock_timestamp() THEN 'disponible' ELSE 'plazo_cerrado' END AS state`;
+const appealFrom = `FROM siryaxis.verification_appeal a JOIN siryaxis.verification_case c ON c.id=a.case_id
+  JOIN siryaxis.provider_profile p ON p.id=c.provider_id`;
+
 @Injectable()
 export class VerificationService {
   constructor(
@@ -89,6 +111,135 @@ export class VerificationService {
       );
       await this.audit(db, actor.uid, row?.id ?? null, "consulta_titular");
       return row ? summary(row, new Date()) : null;
+    });
+  }
+
+  appeals(user: User, reviewer: boolean, after?: string) {
+    if (
+      after !== undefined &&
+      (typeof after !== "string" || !uuidPattern.test(after))
+    )
+      throw new BadRequestException("Cursor inválido");
+    return this.transaction(user, reviewer, async (db, actor) => {
+      const scope = reviewer
+        ? "p.owner_uid<>$1 AND a.original_reviewer<>$1 AND a.opened_at IS NOT NULL AND a.outcome IS NULL AND (a.reviewer IS NULL OR a.reviewer=$1)"
+        : "p.owner_uid=$1";
+      const rows = await db.query<AppealRow[]>(
+        `SELECT ${appealColumns} ${appealFrom} WHERE ${scope} AND ($2::uuid IS NULL OR a.id>$2) ORDER BY a.id LIMIT 26`,
+        [actor.uid, after ?? null],
+      );
+      const items = rows.slice(0, 25);
+      await this.audit(
+        db,
+        actor.uid,
+        null,
+        reviewer ? "bandeja_apelaciones" : "mis_apelaciones",
+      );
+      if (items.length)
+        await db.query(
+          "INSERT INTO siryaxis.verification_audit(actor_uid,case_id,action) SELECT $1,id,'consulta_resumen_apelacion' FROM unnest($2::uuid[]) id",
+          [actor.uid, items.map((row) => row.caseId)],
+        );
+      return { items, next: rows.length > 25 ? items[24].id : null };
+    });
+  }
+
+  openAppeal(user: User, id: string) {
+    return this.transaction(user, false, async (db, actor) => {
+      const [row] = await db.query<AppealRow[]>(
+        `SELECT ${appealColumns} ${appealFrom} WHERE a.id=$1 AND p.owner_uid=$2 FOR UPDATE OF a`,
+        [id, actor.uid],
+      );
+      if (!row) throw new NotFoundException();
+      if (row.state === "plazo_cerrado")
+        throw new ConflictException("Venció el plazo para apelar");
+      if (row.state === "disponible") {
+        const changed = await db.query<{ id: string }[]>(
+          `WITH changed AS (UPDATE siryaxis.verification_appeal SET opened_at=clock_timestamp() WHERE id=$1 AND deadline>clock_timestamp() RETURNING id) SELECT id FROM changed`,
+          [id],
+        );
+        if (!changed.length)
+          throw new ConflictException("Venció el plazo para apelar");
+        await this.audit(db, actor.uid, row.caseId, "apelacion_presentada");
+      }
+    });
+  }
+
+  readAppeal(user: User, id: string) {
+    return this.transaction(user, true, async (db, actor) => {
+      const [row] = await db.query<(AppealRow & { content: Buffer | null })[]>(
+        `SELECT ${appealColumns},e.content ${appealFrom}
+        LEFT JOIN siryaxis.verification_evidence e ON e.case_id=c.id
+        WHERE a.id=$1 AND a.opened_at IS NOT NULL AND a.outcome IS NULL AND p.owner_uid<>$2 AND a.original_reviewer<>$2
+          AND (a.reviewer IS NULL OR a.reviewer=$2) FOR UPDATE OF a`,
+        [id, actor.uid],
+      );
+      if (!row) throw new NotFoundException();
+      await db.query(
+        "UPDATE siryaxis.verification_appeal SET reviewer=$2 WHERE id=$1",
+        [id, actor.uid],
+      );
+      await this.audit(
+        db,
+        actor.uid,
+        row.caseId,
+        row.content ? "lectura_ficha_apelacion" : "lectura_dictamen_sin_ficha",
+      );
+      return {
+        reason: row.reason,
+        evidence: row.content?.toString("utf8") ?? null,
+      };
+    });
+  }
+
+  resolveAppeal(user: User, id: string, decision: VerificationDecision) {
+    if (decision.status !== "aprobado" && decision.status !== "rechazado")
+      throw new BadRequestException("Resolución inválida");
+    const outcome =
+      decision.status === "aprobado" ? "rectificada" : "confirmada";
+    return this.transaction(user, true, async (db, actor) => {
+      // El alta de expedientes también bloquea primero el perfil. Una rectificación histórica
+      // conserva la decisión y deja vigente el expediente más reciente.
+      const [profile] = await db.query<{ id: string }[]>(
+        `SELECT p.id ${appealFrom} WHERE a.id=$1 AND p.owner_uid<>$2 AND a.original_reviewer<>$2 AND a.reviewer=$2 FOR UPDATE OF p`,
+        [id, actor.uid],
+      );
+      if (!profile) throw new NotFoundException();
+      const [row] = await db.query<AppealRow[]>(
+        `SELECT ${appealColumns} ${appealFrom} WHERE a.id=$1 FOR UPDATE OF a,c`,
+        [id],
+      );
+      if (
+        row.state === outcome &&
+        row.resolutionReason === decision.reason &&
+        row.expiresAt?.getTime() === decision.expiresAt?.getTime()
+      )
+        return;
+      if (row.state !== "en_revision")
+        throw new ConflictException("La apelación ya se resolvió");
+      if (decision.expiresAt && decision.expiresAt <= new Date())
+        throw new BadRequestException("El vencimiento debe ser futuro");
+      const [latest] = await db.query<{ id: string }[]>(
+        "SELECT id FROM siryaxis.verification_case WHERE provider_id=$1 ORDER BY created_at DESC,id DESC LIMIT 1",
+        [profile.id],
+      );
+      if (outcome === "rectificada" && latest.id === row.caseId) {
+        await db.query(
+          "UPDATE siryaxis.verification_case SET status='aprobado',reason=$2,reviewer_uid=$3,expires_at=$4 WHERE id=$1",
+          [row.caseId, decision.reason, actor.uid, decision.expiresAt],
+        );
+      }
+      await db.query(
+        "UPDATE siryaxis.verification_appeal SET outcome=$2,resolution_reason=$3,expires_at=$4,resolved_at=clock_timestamp() WHERE id=$1",
+        [id, outcome, decision.reason, decision.expiresAt],
+      );
+      await this.audit(
+        db,
+        actor.uid,
+        row.caseId,
+        "apelacion_" + outcome,
+        decision.reason,
+      );
     });
   }
 
@@ -235,6 +386,12 @@ export class VerificationService {
         [id, actor.uid, decision.status, decision.reason, decision.expiresAt],
       );
       await this.audit(db, actor.uid, id, decision.status, decision.reason);
+      if (decision.status === "rechazado" || decision.status === "revocado") {
+        await db.query(
+          "INSERT INTO siryaxis.verification_appeal(case_id,adverse,reason,original_reviewer) VALUES($1,$2,$3,$4)",
+          [id, decision.status, decision.reason, actor.uid],
+        );
+      }
       return summary({ ...row, ...decision }, now);
     });
   }

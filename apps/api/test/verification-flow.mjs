@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { getAuth } from "firebase-admin/auth";
 import { getApp } from "firebase-admin/app";
+import { DataSource } from "typeorm";
+import { databaseOptions } from "../dist/database/database.config.js";
+import { createAppealReviewer, verifyAppeal } from "./appeals-flow.mjs";
 
 // Reutiliza la sesión con MFA comprobada en el recorrido de catálogo.
 export async function verifyReviewerPilot({
@@ -32,6 +35,8 @@ export async function verifyReviewerPilot({
     emailVerified: true,
   });
   const profiles = [];
+  const reviewers = [];
+  const runtime = new DataSource(databaseOptions("app"));
   const grant = (value) =>
     owner.query(
       "UPDATE siryaxis.client_account SET verification_reviewer=$1 WHERE uid=$2",
@@ -58,6 +63,11 @@ export async function verifyReviewerPilot({
     return row.id;
   }
   try {
+    await runtime.initialize();
+    const [retentionPrivileges] = await runtime.query(
+      "SELECT has_table_privilege(current_user,'siryaxis.verification_evidence','DELETE') AS direct, has_function_privilege(current_user,'siryaxis.purge_demo_evidence(uuid)','EXECUTE') AS bounded",
+    );
+    assert.deepEqual(retentionPrivileges, { direct: false, bounded: true });
     await check(api.get(queue), 401);
     await check(api.get(queue).set("Authorization", bearer), 403); // solo catálogo
     await grant(true);
@@ -156,6 +166,18 @@ export async function verifyReviewerPilot({
     assert.equal(file.headers["cache-control"], "no-store");
     await check(decision(id, reject), 200);
     assert.equal((await own()).reason, reject.reason);
+    const independent = await createAppealReviewer(auth, owner, reviewers);
+    const appealContext = {
+      runtime,
+      api,
+      owner,
+      applicant,
+      original: bearer,
+      independent,
+      check,
+      approve,
+    };
+    await verifyAppeal(appealContext, id, false);
     assert.equal(await visible(), 0);
     await check(evidence().set("Authorization", bearer), 404);
     id = (await check(send(randomUUID()), 200)).body.id;
@@ -182,7 +204,50 @@ export async function verifyReviewerPilot({
       200,
     );
     assert.equal(await visible(), 0);
+    await verifyAppeal(appealContext, id, true);
+    assert.equal(await visible(), 1);
+    await check(
+      api
+        .put(queue + "/" + id + "/decision")
+        .set("Authorization", independent.token)
+        .send({
+          status: "revocado",
+          reason: "revision_posterior_inconsistente",
+        }),
+      200,
+    );
+    const history = (
+      await check(
+        api.get("/api/v1/provider/me/appeals").set("Authorization", applicant),
+        200,
+      )
+    ).body.items;
+    const previous = history.find(
+      (item) => item.caseId === id && item.state === "disponible",
+    );
+    assert.ok(previous);
     id = (await check(send(randomUUID()), 200)).body.id;
+    await check(
+      api
+        .put("/api/v1/provider/me/appeals/" + previous.id)
+        .set("Authorization", applicant),
+      204,
+    );
+    const historical = "/api/v1/admin/appeals/" + previous.id;
+    const record = await check(
+      api.put(historical + "/review").set("Authorization", bearer),
+      200,
+    );
+    assert.equal(record.body.evidence, null);
+    await check(
+      api
+        .put(historical + "/decision")
+        .set("Authorization", bearer)
+        .send(approve),
+      204,
+    );
+    assert.equal((await own()).status, "pendiente");
+    assert.equal(await visible(), 0);
     await check(decision(id, start), 200);
     await check(evidence().set("Authorization", bearer), 200);
     await check(decision(id, approve), 200);
@@ -213,7 +278,7 @@ export async function verifyReviewerPilot({
       await owner.transaction(async (db) => {
         await db.query(
           "DELETE FROM siryaxis.verification_audit WHERE actor_uid=ANY($1)",
-          [[uid, person.uid]],
+          [[uid, person.uid, ...reviewers]],
         );
         await db.query(
           "DELETE FROM siryaxis.verification_evidence WHERE case_id IN (SELECT id FROM siryaxis.verification_case WHERE provider_id=ANY($1))",
@@ -231,12 +296,18 @@ export async function verifyReviewerPilot({
           person.uid,
         ]);
         await db.query(
+          "DELETE FROM siryaxis.client_account WHERE uid=ANY($1)",
+          [reviewers],
+        );
+        await db.query(
           "UPDATE siryaxis.client_account SET verification_reviewer=false WHERE uid=$1",
           [uid],
         );
       });
     } finally {
+      if (runtime.isInitialized) await runtime.destroy();
       await auth.deleteUser(person.uid);
+      for (const reviewer of reviewers) await auth.deleteUser(reviewer);
     }
   }
 }

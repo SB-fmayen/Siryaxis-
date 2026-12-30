@@ -7,6 +7,7 @@ import { CatalogEditor1797768003000 } from "./migrations/1797768003000-catalog-e
 import { ServiceCatalog1797768004000 } from "./migrations/1797768004000-service-catalog.js";
 import { ProviderProfile1797768005000 } from "./migrations/1797768005000-provider-profile.js";
 import { ProviderVerification1797768006000 } from "./migrations/1797768006000-provider-verification.js";
+import { VerificationAppeals1797768007000 } from "./migrations/1797768007000-verification-appeals.js";
 
 type DatabaseRole = "app" | "owner";
 
@@ -47,6 +48,7 @@ export function databaseOptions(role: DatabaseRole): DataSourceOptions {
       ServiceCatalog1797768004000,
       ProviderProfile1797768005000,
       ProviderVerification1797768006000,
+      VerificationAppeals1797768007000,
     ],
     migrationsTransactionMode: "all",
     connectTimeoutMS: 2000,
