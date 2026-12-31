@@ -3,6 +3,9 @@ packages:
   - apps/web
   - packages/*
 
+overrides:
+  '@istanbuljs/load-nyc-config@1.1.0>js-yaml': 3.15.3
+
 allowBuilds:
   '@firebase/util': false
   "@parcel/watcher": false
