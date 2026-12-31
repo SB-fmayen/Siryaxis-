@@ -5,6 +5,7 @@ import 'local_api.dart';
 import 'login_dialog.dart';
 import 'provider_editor.dart';
 import 'verification_screen.dart';
+import 'membership_screen.dart';
 
 const forest = Color(0xff153c34);
 const green = Color(0xff245f4b);
@@ -718,7 +719,6 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                 color: forest,
               ),
             ),
-            StatusLabel('Inactiva'),
             SizedBox(height: 10),
             Text(
               'La membresía activa y la verificación aprobada habilitan el directorio y nuevas ofertas. Los clientes usan Siryaxis gratis.',
@@ -727,6 +727,14 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
         ),
       ),
     ),
+    if (role != LocalRole.guest)
+      OutlinedButton(
+        onPressed: () => Navigator.push<void>(
+          context,
+          MaterialPageRoute(builder: (_) => MembershipScreen(api: api)),
+        ),
+        child: const Text('Consultar membresía de prueba'),
+      ),
     const SizedBox(height: 12),
     FilledButton(
       onPressed: () => selectTab(0),

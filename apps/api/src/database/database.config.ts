@@ -9,6 +9,8 @@ import { ProviderProfile1797768005000 } from "./migrations/1797768005000-provide
 import { ProviderVerification1797768006000 } from "./migrations/1797768006000-provider-verification.js";
 import { VerificationAppeals1797768007000 } from "./migrations/1797768007000-verification-appeals.js";
 
+import { Membership1797768008000 } from "./migrations/1797768008000-membership.js";
+
 type DatabaseRole = "app" | "owner";
 
 export function databaseOptions(role: DatabaseRole): DataSourceOptions {
@@ -49,6 +51,7 @@ export function databaseOptions(role: DatabaseRole): DataSourceOptions {
       ProviderProfile1797768005000,
       ProviderVerification1797768006000,
       VerificationAppeals1797768007000,
+      Membership1797768008000,
     ],
     migrationsTransactionMode: "all",
     connectTimeoutMS: 2000,

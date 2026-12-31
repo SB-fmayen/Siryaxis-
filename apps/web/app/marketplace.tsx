@@ -525,7 +525,16 @@ export default function Marketplace() {
                 <strong className="price">
                   Q50 <small>/ mes</small>
                 </strong>
-                <span className="status-tag">Inactiva</span>
+                <a
+                  className="text-button"
+                  href={
+                    session === "guest"
+                      ? loginUrl
+                      : loginUrl + "membership.html"
+                  }
+                >
+                  Consultar membresía de prueba
+                </a>
                 <p>
                   La membresía activa y la verificación aprobada habilitan el
                   directorio y nuevas ofertas. Los clientes usan Siryaxis

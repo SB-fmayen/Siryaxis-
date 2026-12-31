@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { MembershipController } from "./membership.controller.js";
 import { AuthController } from "./auth/auth.controller.js";
 import { AccountsService } from "./auth/accounts.service.js";
 import { IdentityService } from "./auth/identity.service.js";
@@ -25,6 +26,7 @@ import { EvidenceRetention } from "./verification/evidence-retention.js";
 @Module({
   controllers: [
     AppController,
+    MembershipController,
     HealthController,
     AuthController,
     GeographyController,

@@ -141,6 +141,81 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
     );
     const first = (await check(put(a, input), 200)).body;
     assert.equal(first.status, "borrador");
+    const pathMembership = "/api/v1/provider/me/membership";
+    const simulate = (account, data) =>
+      api
+        .put(pathMembership + "/simulation")
+        .set("Authorization", account.token)
+        .send(data);
+    const membership = async () =>
+      (await check(api.get(pathMembership).set("Authorization", a.token), 200))
+        .body;
+    const month = { action: "mes", requestId: randomUUID(), version: "0" };
+    assert.equal((await membership()).status, "pendiente");
+    await check(simulate(b, month), 404);
+    await check(simulate(a, { ...month, price: 0 }), 400);
+    const [paid, retry] = await Promise.all([
+      check(simulate(a, month), 200),
+      check(simulate(a, month), 200),
+    ]);
+    assert.equal(paid.body.version, retry.body.version);
+    assert.equal(paid.body.eligible, false);
+    await check(simulate(a, { ...month, requestId: randomUUID() }), 409);
+    await owner.query(
+      "INSERT INTO siryaxis.verification_case(provider_id,request_id,consent_version,status,reviewer_uid,expires_at) VALUES($1,$2,'verificacion-demo-v1','aprobado',$3,now()+interval '1 year')",
+      [first.id, randomUUID(), b.uid],
+    );
+    assert.equal((await membership()).eligible, true);
+    const cancel = {
+      action: "cancelar",
+      requestId: randomUUID(),
+      version: paid.body.version,
+    };
+    const cancelled = (await check(simulate(a, cancel), 200)).body;
+    assert.equal(cancelled.status, "cancelada");
+    assert.equal(cancelled.eligible, true);
+    assert.equal(cancelled.endsAt, paid.body.endsAt);
+    const renewed = (
+      await check(
+        simulate(a, {
+          ...month,
+          requestId: randomUUID(),
+          version: cancelled.version,
+        }),
+        200,
+      )
+    ).body;
+    assert.equal(renewed.startsAt, paid.body.startsAt);
+    assert.ok(renewed.endsAt > paid.body.endsAt);
+    await owner.query(
+      "UPDATE siryaxis.membership_event SET starts_at=now()-interval '1 month',ends_at=now() WHERE provider_id=$1 AND seq=$2",
+      [first.id, renewed.version],
+    );
+    assert.equal((await membership()).status, "vencida");
+    assert.equal((await membership()).eligible, false);
+    const [history] = await owner.query(
+      "SELECT count(*)::int AS events,sum(amount_centavos)::int AS total FROM siryaxis.membership_event WHERE provider_id=$1",
+      [first.id],
+    );
+    assert.deepEqual(history, { events: 3, total: 10000 });
+    const reactivated = (
+      await check(
+        simulate(a, {
+          ...month,
+          version: renewed.version,
+          requestId: randomUUID(),
+        }),
+        200,
+      )
+    ).body;
+    assert.equal(reactivated.status, "activa");
+    assert.equal(reactivated.eligible, true);
+    assert.notEqual(reactivated.startsAt, renewed.startsAt);
+    await owner.query(
+      "UPDATE siryaxis.verification_case SET status='revocado',expires_at=null WHERE provider_id=$1",
+      [first.id],
+    );
+    assert.equal((await membership()).eligible, false);
     assert.deepEqual(first.coverage, input.coverage);
     assert.deepEqual(first.offers, input.offers);
     assert.deepEqual(first.hours, input.hours);
@@ -262,6 +337,8 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       if (owner.isInitialized && uids.length)
         await owner.transaction(async (manager) => {
           for (const table of [
+            "membership_event",
+            "verification_case",
             "provider_photo",
             "provider_offer",
             "provider_coverage",

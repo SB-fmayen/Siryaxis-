@@ -26,6 +26,15 @@ typedef Catalog = ({
 
 enum LocalRole { guest, client, operator }
 
+String newRequestId() {
+  final random = Random.secure();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replaceAllMapped(
+    RegExp('[xy]'),
+    (m) => (m[0] == 'x' ? random.nextInt(16) : 8 + random.nextInt(4))
+        .toRadixString(16),
+  );
+}
+
 typedef Verification = ({String status, String? reason, DateTime? expiresAt});
 typedef Appeal = ({
   String id,
@@ -426,6 +435,28 @@ class LocalApi {
           .toList(),
       next: data['next'] as String?,
     );
+  }
+
+  Future<Map<String, dynamic>> membership({
+    String? action,
+    String? version,
+  }) async {
+    final result = await _request(
+      action == null ? 'GET' : 'PUT',
+      '${_api}provider/me/membership${action == null ? '' : '/simulation'}',
+      token: _requireToken(),
+      body: action == null
+          ? null
+          : {'action': action, 'version': version, 'requestId': newRequestId()},
+    );
+    if (result.status != 200) {
+      throw StateError(
+        result.status == 404
+            ? 'Guardá tu perfil de proveedor primero.'
+            : 'Actualizá para comprobar la vigencia antes de reintentar.',
+      );
+    }
+    return result.body as Map<String, dynamic>;
   }
 
   Future<void> openAppeal(String id) async {

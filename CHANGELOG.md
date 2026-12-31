@@ -14,3 +14,4 @@
 - T10. Borrador privado de perfil de proveedor con cobertura múltiple, servicios, tarifas orientativas, horarios y portafolio de imágenes normalizadas. Edición en web y Android local.
 - T11. Envío y consulta de fichas sintéticas desde web y Android. Bandeja web con MFA, asignación de expedientes, lectura auditada, decisión motivada, revocación y vencimiento.
 - T11-F. Apelaciones con plazo de 30 días, revisión independiente y retiro automático de la ficha sintética al cumplir el plazo de conservación local.
+- T12. Membresía simulada de Q50 por mes con renovación manual, cancelación al vencimiento y avisos en web y Android. Vista de ofertas elegibles por municipio.

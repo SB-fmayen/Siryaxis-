@@ -6,12 +6,25 @@ import 'package:siryaxis/local_api.dart';
 import 'package:siryaxis/provider_editor.dart';
 import 'package:siryaxis/provider_models.dart';
 import 'package:siryaxis/verification_screen.dart';
+import 'package:siryaxis/membership_screen.dart';
 
 class FakeLocalApi extends LocalApi {
   FakeLocalApi({this.currentRole = LocalRole.client});
   final LocalRole currentRole;
   ProviderDraft? capturedProfile;
   Verification? currentVerification;
+  String state = 'pendiente';
+  @override
+  Future<Map<String, dynamic>> membership({
+    String? action,
+    String? version,
+  }) async {
+    if (action != null) {
+      state = action == 'mes' ? 'activa' : 'cancelada';
+    }
+    return {'status': state, 'notice': '', 'eligible': false, 'version': '1'};
+  }
+
   @override
   Future<AppealPage> appeals({String? after}) async =>
       (items: appealRows, next: null);
@@ -83,6 +96,20 @@ class FakeLocalApi extends LocalApi {
 }
 
 void main() {
+  testWidgets('membresía de prueba con cancelación al vencimiento', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(home: MembershipScreen(api: FakeLocalApi())),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simular un mes por Q50'));
+    await tester.pumpAndSettle();
+    expect(find.text('Membresía activa'), findsOneWidget);
+    await tester.tap(find.text('Cancelar al finalizar el período'));
+    await tester.pumpAndSettle();
+    expect(find.text('Membresía cancelada'), findsOneWidget);
+  });
   testWidgets(
     'apela el rechazo propio y muestra el resultado de la solicitud',
     (tester) async {

@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'local_api.dart';
@@ -31,14 +29,6 @@ class _VerificationScreenState extends State<VerificationScreen> {
     'evidencia_demo_inconsistente': 'Ficha inconsistente',
     'revision_posterior_inconsistente': 'Inconsistencia en revisión posterior',
   };
-  String newRequestId() {
-    final random = Random.secure();
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replaceAllMapped(
-      RegExp('[xy]'),
-      (m) => (m[0] == 'x' ? random.nextInt(16) : 8 + random.nextInt(4))
-          .toRadixString(16),
-    );
-  }
 
   @override
   void initState() {

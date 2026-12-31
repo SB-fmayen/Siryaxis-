@@ -65,6 +65,100 @@
         ]
       }
     },
+    "/api/v1/provider/me/membership": {
+      "get": {
+        "operationId": "MembershipController_current",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Membership"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Membresía simulada"
+        ]
+      }
+    },
+    "/api/v1/provider/me/membership/simulation": {
+      "put": {
+        "operationId": "MembershipController_simulate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "action",
+                  "requestId",
+                  "version"
+                ],
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "mes",
+                      "cancelar"
+                    ]
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "version": {
+                    "type": "string",
+                    "pattern": "^[0-9]{1,19}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Membership"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Membresía simulada"
+        ]
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "HealthController_live",
@@ -1761,7 +1855,7 @@
   "info": {
     "title": "Siryaxis API",
     "description": "",
-    "version": "1.7.0",
+    "version": "1.8.0",
     "contact": {}
   },
   "tags": [],
@@ -1780,6 +1874,55 @@
       }
     },
     "schemas": {
+      "Membership": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pendiente",
+              "activa",
+              "cancelada",
+              "vencida"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "notice": {
+            "type": "string"
+          },
+          "priceCentavos": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "startsAt",
+          "endsAt",
+          "eligible",
+          "notice",
+          "priceCentavos",
+          "currency",
+          "version"
+        ]
+      },
       "DepartmentDto": {
         "type": "object",
         "properties": {

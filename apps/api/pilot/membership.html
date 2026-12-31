@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es-GT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Mi membresía · Siryaxis</title>
+    <link rel="stylesheet" href="./provider.css" />
+    <script type="module" src="./membership.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="./provider.html">Mi perfil</a><a href="./">Mi sesión</a>
+    </header>
+    <main>
+      <h1>Mi membresía</h1>
+      <p>
+        Simulador local · Q50 por mes. Sin cobros reales ni renovación
+        automática.
+      </p>
+      <section>
+        <h2 id="state">Consultando…</h2>
+        <p id="dates"></p>
+        <p id="rights"></p>
+        <p id="message" role="status"></p>
+        <button id="month" hidden>Simular un mes por Q50</button>
+        <button id="cancel" hidden>Cancelar al finalizar el período</button>
+        <button id="refresh">Actualizar</button>
+      </section>
+      <p>
+        Cancelar conserva la vigencia y los trabajos previos. Podés renovar
+        manualmente.
+      </p>
+      <a href="./verification.html">Consultar verificación</a>
+    </main>
+  </body>
+</html>
