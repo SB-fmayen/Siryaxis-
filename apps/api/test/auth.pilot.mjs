@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { NestFactory } from "@nestjs/core";
 import request from "supertest";
 import { verifyReviewerPilot } from "./verification-flow.mjs";
@@ -113,7 +113,7 @@ test("la edición del catálogo exige cuenta activa, permiso vigente y MFA", asy
       403,
     );
     await setPermission(false);
-    const phoneNumber = "+50255550124";
+    const phoneNumber = "+50255" + String(randomInt(1000000)).padStart(6, "0");
     const enrollment = await identityRequest(
       "v2/accounts/mfaEnrollment:start",
       { idToken, phoneEnrollmentInfo: { phoneNumber } },
@@ -456,7 +456,7 @@ test("piloto local: identidad, recuperación, aceptación, sesiones, suspensión
       emailVerified: true,
       phone502: false,
     });
-    const phoneNumber = "+50255550123";
+    const phoneNumber = "+50255" + String(randomInt(1000000)).padStart(6, "0");
     const challenge = await post("sendVerificationCode", { phoneNumber });
     const sms = await message(
       "verificationCodes",

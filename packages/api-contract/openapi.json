@@ -346,6 +346,156 @@
         ]
       }
     },
+    "/api/v1/quotes": {
+      "get": {
+        "operationId": "QuotesController_mine",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quote"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Cotizaciones del piloto"
+        ]
+      }
+    },
+    "/api/v1/quotes/request/{id}": {
+      "get": {
+        "operationId": "QuotesController_compare",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Quote"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Cotizaciones del piloto"
+        ]
+      },
+      "put": {
+        "operationId": "QuotesController_send",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Quote"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Cotizaciones del piloto"
+        ]
+      }
+    },
+    "/api/v1/quotes/{id}/withdraw": {
+      "put": {
+        "operationId": "QuotesController_withdraw",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Cotizaciones del piloto"
+        ]
+      }
+    },
     "/api/v1/directory/locations": {
       "get": {
         "operationId": "DirectoryController_locations",
@@ -2223,7 +2373,7 @@
   "info": {
     "title": "Siryaxis API",
     "description": "",
-    "version": "1.11.0",
+    "version": "1.12.0",
     "contact": {}
   },
   "tags": [],
@@ -2361,6 +2511,157 @@
         },
         "required": [
           "id"
+        ]
+      },
+      "Quote": {
+        "type": "object",
+        "properties": {
+          "currency": {
+            "type": "string",
+            "enum": [
+              "GTQ"
+            ]
+          },
+          "labor": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000000
+          },
+          "materials": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "travel": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "taxes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "conditions": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 400
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "municipality": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "scheduledAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "vigente",
+              "vencida",
+              "retirada",
+              "no_disponible"
+            ]
+          },
+          "comparable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "currency",
+          "labor",
+          "materials",
+          "travel",
+          "taxes",
+          "conditions",
+          "expiresAt",
+          "id",
+          "requestId",
+          "provider",
+          "service",
+          "municipality",
+          "total",
+          "issuedAt",
+          "scheduledAt",
+          "status",
+          "comparable"
+        ]
+      },
+      "QuoteInput": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "GTQ"
+            ]
+          },
+          "labor": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000000
+          },
+          "materials": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "travel": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "taxes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10000000
+          },
+          "conditions": {
+            "type": "string",
+            "minLength": 5,
+            "maxLength": 400
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "operationId",
+          "currency",
+          "labor",
+          "materials",
+          "travel",
+          "taxes",
+          "conditions",
+          "expiresAt"
         ]
       },
       "LocalCategory": {

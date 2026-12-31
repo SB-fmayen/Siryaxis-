@@ -192,8 +192,8 @@ export class RequestsController {
       tx.query<Opportunity[]>(
         `SELECT ${summary} ${tables}
  WHERE r.status='publicada' AND r.scheduled_at>statement_timestamp() AND r.owner_uid<>$1
- AND EXISTS (SELECT 1 FROM siryaxis.eligible_offer e JOIN siryaxis.provider_profile p ON p.id=e.provider_id
- WHERE p.owner_uid=$1 AND e.municipality_code=r.municipality_code AND e.service_id=r.service_id)
+ AND EXISTS (SELECT 1 FROM siryaxis.quotable_request e JOIN siryaxis.provider_profile p ON p.id=e.provider_id
+ WHERE p.owner_uid=$1 AND e.request_id=r.id)
  ORDER BY r.scheduled_at,r.id LIMIT 100`,
         [uid],
       ),

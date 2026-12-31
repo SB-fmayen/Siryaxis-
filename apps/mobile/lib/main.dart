@@ -641,7 +641,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     else
       FilledButton(
         onPressed: catalog == null ? null : () => openRequests(),
-        child: const Text('Crear o consultar solicitudes'),
+        child: const Text('Crear solicitudes y comparar cotizaciones'),
       ),
   ];
 
@@ -684,7 +684,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     if (role != LocalRole.guest)
       OutlinedButton(
         onPressed: catalog == null ? null : () => openRequests(offers: true),
-        child: const Text('Ver oportunidades de mi cobertura'),
+        child: const Text('Ver oportunidades y cotizar en GTQ'),
       ),
     if (role != LocalRole.guest)
       FilledButton(

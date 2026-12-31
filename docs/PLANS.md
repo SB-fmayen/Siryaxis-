@@ -22,5 +22,6 @@ Desde T09, Siriaco indicó continuar el prototipo únicamente en local con datos
 | T13 | Validación del canal de cobro y conciliación, sujeta a revisión de Siriaco | GPT-6.2 Astra / High |
 | T14 | Directorio público por municipio, categoría y vigencia | GPT-6.2 Sol / Medium |
 | T15 | Solicitudes privadas, publicación, cancelación y oportunidades por servicio y cobertura | GPT-6.2 Sol / High |
+| T16 | Cotizaciones GTQ, vigencia, retiro y comparación en el piloto | GPT-6.2 Sol / High |
 
 Para decisiones de producto, consulta el [documento maestro](https://app.notion.com/p/42ecd10c457781469edfd8c99ad56291).

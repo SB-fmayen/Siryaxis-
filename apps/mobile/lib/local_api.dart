@@ -394,6 +394,44 @@ class LocalApi {
     return (rows as List).cast<Map<String, dynamic>>();
   }
 
+  Future<List<Map<String, dynamic>>> quotes({String? requestId}) async {
+    final data = await _get(
+      requestId == null
+          ? 'quotes'
+          : 'quotes/request/${Uri.encodeComponent(requestId)}',
+      token: _requireToken(),
+    );
+    return (data as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> sendQuote(String id, Map<String, dynamic> body) async {
+    final response = await _request(
+      'PUT',
+      '${_api}quotes/request/${Uri.encodeComponent(id)}',
+      token: _requireToken(),
+      body: body,
+    );
+    if (response.status == 409) {
+      throw StateError(
+        'Ya cotizaste o cambió tu elegibilidad o la vigencia. Actualizá para comprobarlo.',
+      );
+    }
+    if (response.status != 200) {
+      throw StateError('Revisá los importes, las condiciones y la vigencia.');
+    }
+  }
+
+  Future<void> withdrawQuote(String id) async {
+    final response = await _request(
+      'PUT',
+      '${_api}quotes/${Uri.encodeComponent(id)}/withdraw',
+      token: _requireToken(),
+    );
+    if (response.status != 204) {
+      throw StateError('Actualizá para comprobar la retirada.');
+    }
+  }
+
   Future<void> createRequest(Map<String, dynamic> input) async {
     final result = await _request(
       'POST',

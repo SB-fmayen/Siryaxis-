@@ -365,7 +365,7 @@ export default function Marketplace() {
             >
               {session === "guest"
                 ? "Ingresá para crear solicitudes"
-                : "Crear o consultar solicitudes"}
+                : "Crear solicitudes y comparar cotizaciones"}
             </a>
           </section>
         )}
@@ -378,7 +378,7 @@ export default function Marketplace() {
                 className="text-button"
                 href={loginUrl + "requests.html#opportunities"}
               >
-                Ver oportunidades en mi cobertura
+                Ver oportunidades y cotizar en GTQ
               </a>
             )}
             <p className="muted">

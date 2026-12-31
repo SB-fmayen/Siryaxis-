@@ -5,11 +5,141 @@ const clock = new Intl.DateTimeFormat("es-GT", {
   timeStyle: "short",
   timeZone: "America/Guatemala",
 });
+const quotes = "/api/v1/quotes";
+const amounts = [
+  ["labor", "Mano de obra"],
+  ["materials", "Materiales"],
+  ["travel", "Traslado"],
+  ["taxes", "Impuestos"],
+];
+const money = (cents) =>
+  "Q" + Math.floor(cents / 100) + "." + String(cents % 100).padStart(2, "0");
+function cents(raw) {
+  const match = /^(0|[1-9][0-9]{0,5})(?:[.,]([0-9]{1,2}))?$/.exec(raw.trim());
+  if (!match) throw new Error("Usá quetzales con hasta dos decimales.");
+  const value =
+    Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
+  if (value > 10000000) throw new Error("Máximo Q100,000 por rubro.");
+  return value;
+}
+function quoteCard(q, provider) {
+  const card = document.createElement("section");
+  const available = q.comparable && Date.parse(q.expiresAt) > Date.now();
+  const state =
+    q.status === "vigente" && !available
+      ? "vencida"
+      : q.status.replace("_", " ");
+  card.append(
+    node("h3", provider ? q.service + " · " + q.municipality : q.provider),
+    node("strong", money(q.total) + " GTQ · " + state),
+    node("p", "Vence: " + clock.format(new Date(q.expiresAt)) + " · Guatemala"),
+    node(
+      "p",
+      amounts
+        .map(([field, title]) => title + ": " + money(q[field]))
+        .join(" · "),
+    ),
+    node("p", q.conditions),
+  );
+  if (provider) {
+    card.append(
+      node(
+        "p",
+        "Servicio: " + clock.format(new Date(q.scheduledAt)) + " · Guatemala",
+      ),
+    );
+    if (q.status !== "retirada")
+      card.append(
+        button("Retirar cotización", () =>
+          call(quotes + "/" + q.id + "/withdraw", "PUT"),
+        ),
+      );
+  }
+  return card;
+}
+function quoteEditor(row) {
+  const details = document.createElement("details");
+  details.append(node("summary", "Cotizar en GTQ"));
+  const form = document.createElement("form");
+  const output = node("p", "Total estimado: Q0.00");
+  output.setAttribute("role", "status");
+  const fields = {};
+  function field(key, label, type, initial) {
+    const wrap = node("label", label);
+    const el = document.createElement(
+      type === "textarea" ? "textarea" : "input",
+    );
+    if (type !== "textarea") el.type = type;
+    el.required = true;
+    el.value = initial;
+    el.autocomplete = "off";
+    fields[key] = el;
+    wrap.append(el);
+    form.append(wrap);
+  }
+  for (const [key, label] of amounts) {
+    field(key, label + " (Q)", "text", key === "labor" ? "" : "0.00");
+    fields[key].inputMode = "decimal";
+    fields[key].maxLength = 9;
+  }
+  function prices() {
+    return Object.fromEntries(
+      amounts.map(([k]) => [k, cents(fields[k].value)]),
+    );
+  }
+  const last = new Date(Date.parse(row.scheduledAt) - 6 * 3600000)
+    .toISOString()
+    .slice(0, 16);
+  field("expiry", "Vigencia hasta · hora de Guatemala", "datetime-local", last);
+  fields.expiry.max = last;
+  field(
+    "conditions",
+    "Condiciones de prueba sin contacto ni dirección",
+    "textarea",
+    "",
+  );
+  fields.conditions.maxLength = 400;
+  fields.conditions.minLength = 5;
+  form.oninput = () => {
+    try {
+      output.textContent =
+        "Total estimado: " +
+        money(Object.values(prices()).reduce((a, b) => a + b, 0)) +
+        " GTQ";
+    } catch {
+      output.textContent = "Completá los importes en quetzales.";
+    }
+  };
+  const submit = node("button", "Enviar cotización de prueba");
+  submit.type = "submit";
+  const warning = node("p", "");
+  warning.setAttribute("role", "alert");
+  form.append(output, warning, submit);
+  const operationId = crypto.randomUUID();
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    warning.textContent = "";
+    void run(async () => {
+      const values = prices();
+      if (!values.labor) throw new Error("Ingresá el monto de mano de obra.");
+      await call(quotes + "/request/" + row.id, "PUT", {
+        ...values,
+        currency: "GTQ",
+        operationId,
+        conditions: fields.conditions.value.trim(),
+        expiresAt: new Date(fields.expiry.value + ":00-06:00").toISOString(),
+      });
+    }, warning);
+  };
+  details.append(form);
+  return details;
+}
 let busy = false;
 let pending;
 window.addEventListener("pagehide", () => {
   get("mine").replaceChildren();
   get("offers").replaceChildren();
+  get("submitted").replaceChildren();
   get("create").reset();
   pending = null;
 });
@@ -33,9 +163,15 @@ async function call(url, method = "GET", body) {
     throw new Error(
       {
         401: "Ingresá al piloto para continuar.",
-        403: "Verificá el teléfono +502 de prueba y volvé a ingresar antes de publicar.",
-        409: "La solicitud cambió o ya tiene tres fotos. Actualizá la lista.",
-        400: "Revisá el horario futuro, los datos de prueba sin contacto en la descripción y el formato de la imagen.",
+        403: url.startsWith(quotes)
+          ? "Necesitás una cuenta de proveedor elegible."
+          : "Verificá el teléfono +502 de prueba y volvé a ingresar antes de publicar.",
+        409: url.startsWith(quotes)
+          ? "Revisá la vigencia y la cobertura. Solo se admite una oferta por proveedor y solicitud."
+          : "La solicitud cambió o ya tiene tres fotos. Actualizá la lista.",
+        400: url.startsWith(quotes)
+          ? "Revisá los montos y las condiciones sin datos privados."
+          : "Revisá el horario futuro, los datos de prueba sin contacto en la descripción y el formato de la imagen.",
         413: "La imagen supera 2 MiB.",
       }[res.status] ??
         "No se pudo completar la operación. Actualizá antes de reintentar.",
@@ -53,7 +189,7 @@ function button(label, action) {
   el.onclick = () => run(action);
   return el;
 }
-function render(box, rows, own) {
+function render(box, rows, own, sent) {
   box.replaceChildren();
   if (!rows.length)
     box.append(
@@ -115,10 +251,45 @@ function render(box, rows, own) {
           button("Cancelar solicitud", () => call(base + "/cancel", "PUT")),
         );
     }
+    if (own && row.status === "publicada") {
+      const comparison = document.createElement("div");
+      const compare = node("button", "Comparar cotizaciones");
+      compare.type = "button";
+      compare.onclick = async () => {
+        compare.disabled = true;
+        comparison.replaceChildren(node("p", "Consultando vigencia…"));
+        try {
+          const list = await call(quotes + "/request/" + row.id);
+          comparison.replaceChildren(
+            node(
+              "p",
+              list.length
+                ? "Vigentes primero, de menor a mayor total. Solo comparación."
+                : "Todavía no recibiste cotizaciones.",
+            ),
+          );
+          for (const item of list) comparison.append(quoteCard(item, false));
+        } catch {
+          comparison.replaceChildren(
+            node("p", "No se pudo consultar. Volvé a ingresar o actualizá."),
+          );
+        } finally {
+          compare.disabled = false;
+        }
+      };
+      card.append(compare, comparison);
+    } else if (!own) {
+      const existing = sent.find((q) => q.requestId === row.id);
+      card.append(
+        existing
+          ? node("p", "Cotización enviada · " + money(existing.total))
+          : quoteEditor(row),
+      );
+    }
     box.append(card);
   }
 }
-async function run(action) {
+async function run(action, warning) {
   if (busy) return;
   busy = true;
   get("message").textContent = "Actualizando…";
@@ -127,16 +298,27 @@ async function run(action) {
     .forEach((el) => (el.disabled = true));
   try {
     if (action) await action();
-    const [mine, offers] = await Promise.all([
+    warning = null;
+    const [sent, mine, offers] = await Promise.all([
+      call(quotes),
       call(path),
       call(path + "/opportunities"),
     ]);
     render(get("mine"), mine, true);
-    render(get("offers"), offers, false);
+    render(get("offers"), offers, false, sent);
+    get("submitted").replaceChildren(...sent.map((q) => quoteCard(q, true)));
+    if (!sent.length)
+      get("submitted").append(node("p", "Todavía no enviaste cotizaciones."));
     get("message").textContent = "Datos actualizados.";
   } catch (error) {
+    if (warning && !(error instanceof TypeError)) {
+      warning.textContent = error.message;
+      get("message").textContent = "Revisá la cotización antes de reintentar.";
+      return;
+    }
     get("mine").replaceChildren();
     get("offers").replaceChildren();
+    get("submitted").replaceChildren();
     get("message").textContent =
       error instanceof TypeError
         ? "Revisá la conexión local y actualizá."

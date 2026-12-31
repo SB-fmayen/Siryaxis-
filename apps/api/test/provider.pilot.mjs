@@ -503,6 +503,49 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       "service",
     ]);
     assert.equal(publicItem.description, order.description);
+    const quotes = "/api/v1/quotes";
+    const quotePath = quotes + "/request/" + requestId;
+    const proposal = {
+      operationId: randomUUID(),
+      currency: "GTQ",
+      labor: 12025,
+      materials: 3890,
+      travel: 750,
+      taxes: 35,
+      conditions: "Incluye pruebas de presión",
+      expiresAt: new Date(
+        Date.parse(order.scheduledAt) - 3600000,
+      ).toISOString(),
+    };
+    const sendQuote = (id = requestId, amounts = proposal, person = a) =>
+      authorize(api.put(quotes + "/request/" + id), person).send(amounts);
+    const compare = async () =>
+      (await check(authorize(api.get(quotePath), client), 200)).body;
+    await check(api.get(quotePath), 401);
+    await check(authorize(api.get(quotePath), a), 404);
+    await check(authorize(api.get(quotePath), outsider), 404);
+    await check(sendQuote(requestId, proposal, client), 403);
+    await check(sendQuote(requestId, proposal, outsider), 403);
+    for (const change of [
+      { total: 1 },
+      { currency: "USD" },
+      { taxes: -1 },
+      { labor: 0 },
+      { travel: 0.1 },
+      { materials: 10000001 },
+      { labor: "500" },
+      { conditions: order.address + " zona 5" },
+      { expiresAt: "2026-02-31T12:00:00.000Z" },
+    ]) {
+      await check(sendQuote(requestId, { ...proposal, ...change }), 400);
+    }
+    for (const expiresAt of [
+      new Date(0).toISOString(),
+      new Date(Date.parse(order.scheduledAt) + 60000).toISOString(),
+    ]) {
+      await check(sendQuote(requestId, { ...proposal, expiresAt }), 409);
+    }
+    assert.deepEqual(await compare(), []);
     await owner.query(
       "UPDATE siryaxis.client_account SET status='suspendida' WHERE uid=$1",
       [a.uid],
@@ -518,6 +561,7 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
         [first.id, expired ? -1 : 365],
       );
     await expire(true);
+    await check(sendQuote(), 409);
     assert.equal(await hasOpportunity(a), undefined);
     await expire(false);
     const paidThrough = async (months) =>
@@ -526,9 +570,94 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
         [first.id, months],
       );
     await paidThrough(0);
+    await check(sendQuote(), 409);
     assert.equal(await hasOpportunity(a), undefined);
     await paidThrough(1);
     assert.deepEqual(await hasOpportunity(a), publicItem);
+    const [q1, q2] = await Promise.all([
+      check(sendQuote(), 200),
+      check(sendQuote(), 200),
+    ]);
+    assert.equal(q1.body.id, q2.body.id);
+    assert.equal(q1.body.total, 16700);
+    assert.equal("operationId" in q1.body, false);
+    assert.equal(q1.body.scheduledAt, order.scheduledAt);
+    assert.equal(q1.body.expiresAt, proposal.expiresAt);
+    assert.equal(q1.body.currency, "GTQ");
+    assert.equal(q1.body.comparable, true);
+    assert.deepEqual(await compare(), [q1.body]);
+    assert.ok(!JSON.stringify(q1.body).includes(order.address));
+    for (const field of [
+      "photos",
+      "address",
+      "ownerUid",
+      "phone",
+      "token",
+      "providerId",
+    ])
+      assert.ok(!(field in q1.body));
+    await check(sendQuote(requestId, { ...proposal, taxes: 10 }), 409);
+    await check(
+      sendQuote(requestId, { ...proposal, operationId: randomUUID() }),
+      409,
+    );
+    await paidThrough(0);
+    assert.equal((await compare())[0].comparable, false);
+    await paidThrough(1);
+    const withdraw = (person) =>
+      authorize(api.put(quotes + "/" + q1.body.id + "/withdraw"), person);
+    await check(withdraw(client), 404);
+    await check(withdraw(outsider), 404);
+    const competitor = await account();
+    const rival = (
+      await check(
+        put(competitor, { ...input, displayName: "Proveedor sintético T16" }),
+        200,
+      )
+    ).body;
+    await owner.query(
+      "INSERT INTO siryaxis.verification_case(provider_id,request_id,consent_version,status,reviewer_uid,expires_at) VALUES($1,$2,'verificacion-demo-v1','aprobado',$3,now()+interval '1 year')",
+      [rival.id, randomUUID(), b.uid],
+    );
+    await owner.query(
+      "INSERT INTO siryaxis.membership_event(provider_id,request_id,action,starts_at,ends_at,months,receipt_era) VALUES($1,$2,'mes',now(),now()+interval '1 month',1,false)",
+      [rival.id, randomUUID()],
+    );
+    const rivalItem = (
+      await check(
+        sendQuote(
+          requestId,
+          { ...proposal, operationId: randomUUID(), labor: 10000 },
+          competitor,
+        ),
+        200,
+      )
+    ).body;
+    assert.deepEqual(
+      (await compare()).map((q) => q.total),
+      [14675, 16700],
+    );
+    const sent = async (person) =>
+      (await check(authorize(api.get(quotes), person), 200)).body;
+    assert.deepEqual(await sent(a), [q1.body]);
+    assert.deepEqual(await sent(competitor), [rivalItem]);
+    await check(withdraw(competitor), 404);
+    await Promise.all([check(withdraw(a), 204), check(withdraw(a), 204)]);
+    assert.equal((await check(sendQuote(), 200)).body.status, "retirada");
+    await owner.query(
+      "UPDATE siryaxis.quote SET issued_at=now()-interval '1 hour',expires_at=now() WHERE id=$1",
+      [rivalItem.id],
+    );
+    const closed = await compare();
+    assert.ok(closed.every((q) => !q.comparable));
+    assert.deepEqual(closed.map((q) => q.status).sort(), [
+      "retirada",
+      "vencida",
+    ]);
+    await check(
+      authorize(api.put(quotes + "/" + rivalItem.id + "/accept"), client),
+      404,
+    );
     const anotherService = categories
       .flatMap((category) => category.services)
       .find((item) => item.active && item.id !== serviceId);
@@ -573,9 +702,15 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       204,
     );
     assert.ok(!(await opportunities(a)).some((item) => item.id === away));
+    for (const id of [away, different])
+      await check(
+        sendQuote(id, { ...proposal, operationId: randomUUID() }),
+        409,
+      );
     await check(state("cancel", client), 204);
     await check(state("cancel", client), 204);
     await check(state("publish", client), 409);
+    await check(sendQuote(), 404);
     assert.equal(await hasOpportunity(a), undefined);
     const ongoing = (
       await check(
@@ -591,10 +726,27 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       204,
     );
     assert.ok((await opportunities(a)).some((row) => row.id === ongoing));
+    await check(sendQuote(ongoing), 409);
+    const live = { ...proposal, operationId: randomUUID() };
+    await check(sendQuote(ongoing, live), 200);
+    const getOngoing = async () =>
+      (
+        await check(
+          authorize(api.get(quotes + "/request/" + ongoing), client),
+          200,
+        )
+      ).body[0];
+    assert.equal((await getOngoing()).comparable, true);
     await owner.query(
       "UPDATE siryaxis.verification_case SET status='revocado',expires_at=null WHERE provider_id=$1",
       [first.id],
     );
+    await check(
+      sendQuote(ongoing, { ...proposal, operationId: randomUUID() }),
+      409,
+    );
+    assert.equal((await getOngoing()).status, "no_disponible");
+    assert.equal((await getOngoing()).comparable, false);
     assert.ok(!(await opportunities(a)).some((row) => row.id === ongoing));
     assert.deepEqual(await search(), empty);
     assert.equal(await hasOpportunity(a), undefined);
@@ -766,6 +918,14 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
     try {
       if (owner.isInitialized && uids.length)
         await owner.transaction(async (manager) => {
+          await manager.query(
+            "DELETE FROM siryaxis.quote_withdrawal WHERE quote_id IN (SELECT q.id FROM siryaxis.quote q JOIN siryaxis.service_request r ON r.id=q.request_id WHERE r.owner_uid=ANY($1::varchar[]))",
+            [uids],
+          );
+          await manager.query(
+            "DELETE FROM siryaxis.quote WHERE request_id IN (SELECT id FROM siryaxis.service_request WHERE owner_uid=ANY($1::varchar[]))",
+            [uids],
+          );
           await manager.query(
             "DELETE FROM siryaxis.request_photo WHERE request_id IN (SELECT id FROM siryaxis.service_request WHERE owner_uid=ANY($1::varchar[]))",
             [uids],

@@ -12,6 +12,7 @@ import { VerificationAppeals1797768007000 } from "./migrations/1797768007000-ver
 import { Membership1797768008000 } from "./migrations/1797768008000-membership.js";
 import { SandboxReceipts1797768009000 } from "./migrations/1797768009000-sandbox-receipts.js";
 import { ServiceRequests1797768010000 } from "./migrations/1797768010000-service-requests.js";
+import { Quotes1797768011000 } from "./migrations/1797768011000-quotes.js";
 
 type DatabaseRole = "app" | "owner";
 
@@ -56,6 +57,7 @@ export function databaseOptions(role: DatabaseRole): DataSourceOptions {
       Membership1797768008000,
       SandboxReceipts1797768009000,
       ServiceRequests1797768010000,
+      Quotes1797768011000,
     ],
     migrationsTransactionMode: "all",
     connectTimeoutMS: 2000,

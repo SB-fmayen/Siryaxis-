@@ -2,6 +2,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'local_api.dart';
+import 'quotes.dart';
 
 class RequestsScreen extends StatefulWidget {
   const RequestsScreen({
@@ -38,6 +39,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
   String? challenge, notice;
   var busy = false;
   List<Map<String, dynamic>> rows = [];
+  List<Map<String, dynamic>> submitted = [];
   String requestId = newRequestId();
   final apiOffset = const Duration(hours: 6);
 
@@ -65,11 +67,20 @@ class _RequestsScreenState extends State<RequestsScreen> {
       if (action != null) await action();
       if (!mounted) return;
       final data = await widget.api.requests(offers: widget.offers);
-      if (mounted) setState(() => rows = data);
+      final sent = widget.offers
+          ? await widget.api.quotes()
+          : <Map<String, dynamic>>[];
+      if (mounted) {
+        setState(() {
+          rows = data;
+          submitted = sent;
+        });
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
           rows = [];
+          submitted = [];
           notice = error is StateError ? error.message : 'No pudimos completar la acción. Actualizá para verificar el estado.';
         });
       }
@@ -179,6 +190,48 @@ class _RequestsScreenState extends State<RequestsScreen> {
     }
   }
 
+  Future<void> compare(String id) async {
+    final items = await widget.api.quotes(requestId: id);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: FractionallySizedBox(
+          heightFactor: 0.8,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                'Comparar cotizaciones',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+              const Text(
+                'Vigentes primero, por total ascendente. Solo comparación en GTQ.',
+              ),
+              if (items.isEmpty) const Text('Aún no recibiste cotizaciones.'),
+              for (final item in items) QuoteCard(item: item),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Cerrar'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> quote(Map<String, dynamic> row) async {
+    final sent = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => QuoteEditor(api: widget.api, job: row),
+      ),
+    );
+    if (mounted && sent == true) await refresh();
+  }
+
   Widget card(Map<String, dynamic> row) {
     final id = row['id'] as String;
     final draft = row['status'] == 'borrador';
@@ -196,7 +249,20 @@ class _RequestsScreenState extends State<RequestsScreen> {
               '${gt(DateTime.parse(row['scheduledAt'] as String))} · Guatemala',
             ),
             Text(row['description'] as String),
+            if (widget.offers)
+              if (submitted.any((q) => q['requestId'] == id))
+                const Text('Ya enviaste una cotización.')
+              else
+                FilledButton(
+                  onPressed: () => quote(row),
+                  child: const Text('Cotizar en GTQ'),
+                ),
             if (!widget.offers) ...[
+              if (row['status'] == 'publicada')
+                OutlinedButton(
+                  onPressed: () => refresh(() => compare(id)),
+                  child: const Text('Comparar cotizaciones'),
+                ),
               Text('Estado: ${row['status']}'),
               Text('Dirección privada: ${row['address']}'),
               for (final photo in (row['photos'] as List).cast<String>())
@@ -410,6 +476,22 @@ class _RequestsScreenState extends State<RequestsScreen> {
                       : 'Aún no tenés solicitudes',
                 ),
               ...rows.map(card),
+              if (widget.offers) ...[
+                const SizedBox(height: 20),
+                Text(
+                  'Mis cotizaciones enviadas',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                if (submitted.isEmpty)
+                  const Text('Todavía no enviaste cotizaciones.'),
+                for (final item in submitted)
+                  QuoteCard(
+                    item: item,
+                    withdraw: () => refresh(
+                      () => widget.api.withdrawQuote(item['id'] as String),
+                    ),
+                  ),
+              ],
             ],
           ),
         ),

@@ -2,11 +2,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:siryaxis/discovery.dart';
 import 'package:siryaxis/main.dart';
+import 'package:siryaxis/quotes.dart';
 import 'package:siryaxis/local_api.dart';
 import 'package:siryaxis/provider_editor.dart';
 import 'package:siryaxis/provider_models.dart';
 import 'package:siryaxis/verification_screen.dart';
 import 'package:siryaxis/membership_screen.dart';
+
+class QuoteTestApi extends LocalApi {
+  Map<String, dynamic>? submitted;
+  @override
+  Future<void> sendQuote(String id, Map<String, dynamic> body) async {
+    submitted = body;
+  }
+}
 
 class FakeLocalApi extends LocalApi {
   FakeLocalApi({this.currentRole = LocalRole.client});
@@ -141,6 +150,57 @@ class FakeLocalApi extends LocalApi {
 }
 
 void main() {
+  test("centavos de GTQ sin redondear ni truncar", () {
+    expect(parsePrice("0.01"), 1);
+    expect(parsePrice("24,5"), 2450);
+    expect(quetzales(15001), "Q150.01");
+    expect(parsePrice("0.001"), isNull);
+    expect(parsePrice("100000.01"), isNull);
+    expect(parsePrice("-10"), isNull);
+  });
+  testWidgets("cotización en GTQ suma centavos y envía solo el desglose", (
+    tester,
+  ) async {
+    final api = QuoteTestApi();
+    final deadline = DateTime.utc(
+      DateTime.now().year + 1,
+      3,
+      1,
+      15,
+    ).toIso8601String();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: QuoteEditor(
+          api: api,
+          job: {
+            'id': 'prueba',
+            'municipality': 'Villa Nueva',
+            'service': 'Grifo',
+            'scheduledAt': deadline,
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).at(0), '55,05');
+    await tester.enterText(find.byType(TextField).at(1), '20.10');
+    await tester.enterText(find.byType(TextField).at(2), '2');
+    await tester.pump();
+    expect(find.text('Total estimado: Q77.15 GTQ'), findsOneWidget);
+    final terms = find.byType(TextField).last;
+    await tester.ensureVisible(terms);
+    await tester.enterText(terms, 'Materiales de prueba incluidos');
+    final send = find.text('Enviar cotización de prueba');
+    await tester.ensureVisible(send);
+    await tester.pumpAndSettle();
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(api.submitted?['labor'], 5505);
+    expect(api.submitted?['expiresAt'], deadline);
+    expect(api.submitted?.containsKey("total"), false);
+    expect(api.submitted?['currency'], 'GTQ');
+  });
+
   testWidgets('membresía de prueba con cancelación al vencimiento', (
     tester,
   ) async {
