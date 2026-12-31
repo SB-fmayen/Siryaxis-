@@ -30,8 +30,15 @@ import { COOKIE } from "./auth/credentials.js";
 import { pilotEnabled, DAY } from "./auth/identity.service.js";
 import { DatabaseService } from "./database/database.service.js";
 import { uuidPattern } from "./verification/verification.service.js";
+import {
+  PaymentSummary,
+  paymentSummary,
+  recordPayment,
+  refundableReceipt,
+} from "./sandbox-payments.js";
 
 class Membership {
+  @ApiProperty({ type: PaymentSummary }) payments!: PaymentSummary;
   @ApiProperty({ enum: ["pendiente", "activa", "cancelada", "vencida"] })
   status!: string;
   @ApiProperty({ type: String, nullable: true, format: "date-time" })
@@ -57,13 +64,13 @@ export function membershipState(
   row: EventRow | undefined,
   now: Date,
   eligible: boolean,
-): Membership {
+): Omit<Membership, "payments"> {
   const remaining = row ? row.ends_at.getTime() - now.getTime() : 0;
   const status = !row
     ? "pendiente"
     : remaining <= 0
       ? "vencida"
-      : row.action === "cancelar"
+      : isCancelled(row.action)
         ? "cancelada"
         : "activa";
   const notice = !row
@@ -85,6 +92,10 @@ export function membershipState(
     currency: "GTQ",
     version: row?.seq ?? "0",
   };
+}
+
+function isCancelled(action: string) {
+  return action === "cancelar" || action === "reembolsar_cancelada";
 }
 
 @Controller("api/v1/provider/me/membership")
@@ -114,7 +125,7 @@ export class MembershipController {
       additionalProperties: false,
       required: ["action", "requestId", "version"],
       properties: {
-        action: { type: "string", enum: ["mes", "cancelar"] },
+        action: { type: "string", enum: ["mes", "cancelar", "reembolsar"] },
         requestId: { type: "string", format: "uuid" },
         version: { type: "string", pattern: "^[0-9]{1,19}$" },
       },
@@ -126,7 +137,7 @@ export class MembershipController {
     const { action, requestId, version } = body as Record<string, unknown>;
     if (
       Object.keys(body).length !== 3 ||
-      (action !== "mes" && action !== "cancelar") ||
+      (action !== "mes" && action !== "cancelar" && action !== "reembolsar") ||
       typeof requestId !== "string" ||
       !uuidPattern.test(requestId) ||
       typeof version !== "string" ||
@@ -165,7 +176,10 @@ export class MembershipController {
           );
           if (
             prior &&
-            (prior.provider_id !== profile.id || prior.action !== input.action)
+            (prior.provider_id !== profile.id ||
+              (prior.action === "reembolsar_cancelada"
+                ? "reembolsar"
+                : prior.action) !== input.action)
           )
             throw new ConflictException();
           if (!prior) {
@@ -176,21 +190,40 @@ export class MembershipController {
             const active = row && row.ends_at > now;
             if (
               input.action === "cancelar" &&
-              (!active || row.action === "cancelar")
+              (!active || isCancelled(row.action))
             )
               throw new ConflictException(
                 "No hay una membresía activa para cancelar",
               );
+            const refund = input.action === "reembolsar";
+            const refundOf = refund
+              ? await refundableReceipt(manager, profile.id)
+              : null;
+            if (refund && (!active || !refundOf))
+              throw new ConflictException(
+                "No hay un mes de prueba vigente para reembolsar",
+              );
+            const action =
+              refund && row && isCancelled(row.action)
+                ? "reembolsar_cancelada"
+                : input.action;
             const start = active ? row.starts_at : now;
             const months =
-              (active ? row.months : 0) + (input.action === "mes" ? 1 : 0);
+              (active ? row.months : 0) +
+              (refund ? -1 : input.action === "mes" ? 1 : 0);
             const inserted = await manager.query<{ seq: string }[]>(
               `INSERT INTO siryaxis.membership_event(provider_id,request_id,action,starts_at,months,ends_at)
  VALUES($1,$2,$3,$4,$5,(($4::timestamptz AT TIME ZONE 'America/Guatemala')+make_interval(months=>$5::integer)) AT TIME ZONE 'America/Guatemala')
  ON CONFLICT(request_id) DO NOTHING RETURNING seq`,
-              [profile.id, input.requestId, input.action, start, months],
+              [profile.id, input.requestId, action, start, months],
             );
             if (!inserted.length) throw new ConflictException();
+            if (input.action !== "cancelar")
+              await recordPayment(manager, {
+                requestId: input.requestId,
+                providerId: profile.id,
+                refundOf,
+              });
           }
         }
         const [result] = await manager.query<
@@ -199,11 +232,15 @@ export class MembershipController {
           `SELECT m.*,statement_timestamp() AS at,EXISTS(SELECT 1 FROM siryaxis.eligible_offer WHERE provider_id=$1) AS eligible FROM (SELECT $1::uuid AS id) p LEFT JOIN siryaxis.current_membership m ON m.provider_id=p.id`,
           [profile.id],
         );
-        return membershipState(
+        const state = membershipState(
           result.seq ? result : undefined,
           result.at,
           result.eligible,
         );
+        return {
+          ...state,
+          payments: await paymentSummary(manager, profile.id),
+        };
       });
     } catch (error) {
       if (error instanceof HttpException) throw error;

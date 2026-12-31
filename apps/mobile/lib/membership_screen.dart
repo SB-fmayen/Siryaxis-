@@ -59,6 +59,8 @@ class _MembershipScreenState extends State<MembershipScreen> {
   @override
   Widget build(BuildContext context) {
     final row = data;
+    final payments = row?['payments'] as Map<String, dynamic>?;
+    final receipt = payments?['lastReceipt'] as Map<String, dynamic>?;
     return Scaffold(
       appBar: AppBar(title: const Text('Mi membresía')),
       body: ListView(
@@ -76,6 +78,16 @@ class _MembershipScreenState extends State<MembershipScreen> {
                 'Guatemala · ${localDate(row['startsAt'] as String)} — ${localDate(row['endsAt'] as String)}',
               ),
             Text(row['notice'] as String),
+            if (receipt != null)
+              Text(
+                "Comprobante de prueba · ${receipt['receiptId']} · ${receipt['refundOf'] == null ? 'Pago' : 'Devolución'} de Q50.",
+              ),
+            if (receipt != null || (payments?['discrepancies'] ?? 0) != 0)
+              Text(
+                payments?['discrepancies'] == 0
+                    ? 'Cobros y devoluciones conciliados.'
+                    : 'Revisá las diferencias en la conciliación.',
+              ),
             Text(
               row['eligible'] == true
                   ? 'Cumplís los requisitos para recibir nuevas solicitudes.'
@@ -93,6 +105,11 @@ class _MembershipScreenState extends State<MembershipScreen> {
               OutlinedButton(
                 onPressed: busy ? null : () => load('cancelar'),
                 child: const Text('Cancelar al finalizar el período'),
+              ),
+            if (payments?['refundable'] == true)
+              OutlinedButton(
+                onPressed: busy ? null : () => load('reembolsar'),
+                child: const Text('Simular devolución del último mes (Q50)'),
               ),
           ],
           TextButton(

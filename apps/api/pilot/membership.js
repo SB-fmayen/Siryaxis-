@@ -8,7 +8,8 @@ const date = new Intl.DateTimeFormat("es-GT", {
 let version, timer;
 async function update(action) {
   clearTimeout(timer);
-  get("month").hidden = get("cancel").hidden = true;
+  get("month").hidden = get("cancel").hidden = get("refund").hidden = true;
+  get("receipt").textContent = get("reconciliation").textContent = "";
   get("refresh").disabled = true;
   get("message").textContent = "Consultando…";
   try {
@@ -39,6 +40,20 @@ async function update(action) {
       );
     const data = await response.json();
     version = data.version;
+    const { lastReceipt, discrepancies, refundable } = data.payments;
+    get("refund").hidden = !refundable;
+    if (lastReceipt) {
+      get("receipt").textContent =
+        "Último comprobante de prueba · " +
+        lastReceipt.receiptId +
+        " · " +
+        (lastReceipt.refundOf ? "Devolución" : "Pago") +
+        " de Q50.";
+    }
+    if (lastReceipt || discrepancies)
+      get("reconciliation").textContent = discrepancies
+        ? "Diferencias en la conciliación: " + discrepancies
+        : "Cobros y devoluciones conciliados.";
     get("state").textContent = "Membresía " + data.status;
     get("message").textContent = data.notice;
     get("dates").textContent = data.endsAt
@@ -71,5 +86,6 @@ async function update(action) {
 }
 get("month").onclick = () => update("mes");
 get("cancel").onclick = () => update("cancelar");
+get("refund").onclick = () => update("reembolsar");
 get("refresh").onclick = () => update();
 void update();

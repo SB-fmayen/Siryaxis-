@@ -159,6 +159,10 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       check(simulate(a, month), 200),
     ]);
     assert.equal(paid.body.version, retry.body.version);
+    assert.deepEqual(paid.body.payments, retry.body.payments);
+    assert.equal(paid.body.payments.lastReceipt.amountCentavos, 5000);
+    assert.equal(paid.body.payments.lastReceipt.currency, "GTQ");
+    assert.equal(paid.body.payments.discrepancies, 0);
     assert.equal(paid.body.eligible, false);
     await check(simulate(a, { ...month, requestId: randomUUID() }), 409);
     await owner.query(
@@ -211,6 +215,47 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
     assert.equal(reactivated.status, "activa");
     assert.equal(reactivated.eligible, true);
     assert.notEqual(reactivated.startsAt, renewed.startsAt);
+    const act = async (action, version) =>
+      (
+        await check(
+          simulate(a, { action, version, requestId: randomUUID() }),
+          200,
+        )
+      ).body;
+    const extra = await act("mes", reactivated.version);
+    const stopped = await act("cancelar", extra.version);
+    const refund = {
+      action: "reembolsar",
+      requestId: randomUUID(),
+      version: stopped.version,
+    };
+    const [returned, duplicateRefund] = await Promise.all([
+      check(simulate(a, refund), 200),
+      check(simulate(a, refund), 200),
+    ]);
+    assert.deepEqual(returned.body, duplicateRefund.body);
+    assert.equal(
+      returned.body.payments.lastReceipt.refundOf,
+      extra.payments.lastReceipt.receiptId,
+    );
+    assert.equal(returned.body.payments.lastReceipt.amountCentavos, -5000);
+    assert.equal(returned.body.status, "cancelada");
+    assert.equal(returned.body.endsAt, reactivated.endsAt);
+    assert.equal(returned.body.eligible, true);
+    const fullyReturned = await act("reembolsar", returned.body.version);
+    assert.equal(fullyReturned.status, "vencida");
+    assert.equal(fullyReturned.payments.discrepancies, 0);
+    assert.equal(fullyReturned.payments.refundable, false);
+    assert.equal(fullyReturned.eligible, false);
+    await check(
+      simulate(a, {
+        ...refund,
+        requestId: randomUUID(),
+        version: fullyReturned.version,
+      }),
+      409,
+    );
+    await act("mes", fullyReturned.version);
     await owner.query(
       "UPDATE siryaxis.verification_case SET status='revocado',expires_at=null WHERE provider_id=$1",
       [first.id],
@@ -233,6 +278,53 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       )
     ).body;
     assert.notEqual(other.id, first.id);
+    await check(simulate(b, month), 409);
+    const otherState = (
+      await check(api.get(pathMembership).set("Authorization", b.token), 200)
+    ).body;
+    assert.equal(otherState.payments.lastReceipt, null);
+    assert.equal(otherState.payments.refundable, false);
+    const [legacy] = await owner.query(
+      `INSERT INTO siryaxis.membership_event(provider_id,request_id,action,starts_at,ends_at,months,receipt_era)
+      VALUES($1,$2,'mes',date_trunc('milliseconds',now()),date_trunc('milliseconds',now())+interval '1 month',1,false)
+      RETURNING seq`,
+      [other.id, randomUUID()],
+    );
+    const readOther = async () =>
+      (await check(api.get(pathMembership).set("Authorization", b.token), 200))
+        .body;
+    const legacyState = await readOther();
+    assert.equal(legacyState.status, "activa");
+    assert.equal(legacyState.payments.discrepancies, 0);
+    assert.equal(legacyState.payments.refundable, false);
+    const nextMonth = (
+      await check(
+        simulate(b, { ...month, requestId: randomUUID(), version: legacy.seq }),
+        200,
+      )
+    ).body;
+    const undo = (
+      await check(
+        simulate(b, {
+          action: "reembolsar",
+          requestId: randomUUID(),
+          version: nextMonth.version,
+        }),
+        200,
+      )
+    ).body;
+    assert.equal(undo.endsAt, legacyState.endsAt);
+    assert.equal(undo.payments.refundable, false);
+    await owner.query(
+      "UPDATE siryaxis.membership_event SET receipt_era=true WHERE seq=$1",
+      [legacy.seq],
+    );
+    assert.equal((await readOther()).payments.discrepancies, 1);
+    await owner.query(
+      "INSERT INTO siryaxis.sandbox_receipt(receipt_id,request_id,provider_id,currency,amount_centavos) VALUES($1,$2,$3,'GTQ',5000)",
+      [randomUUID(), randomUUID(), first.id],
+    );
+    assert.equal((await membership()).payments.discrepancies, 1);
     assert.equal(
       (await check(get(a), 200)).body.displayName,
       input.displayName,
@@ -337,6 +429,7 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       if (owner.isInitialized && uids.length)
         await owner.transaction(async (manager) => {
           for (const table of [
+            "sandbox_receipt",
             "membership_event",
             "verification_case",
             "provider_photo",

@@ -115,7 +115,8 @@
                     "type": "string",
                     "enum": [
                       "mes",
-                      "cancelar"
+                      "cancelar",
+                      "reembolsar"
                     ]
                   },
                   "requestId": {
@@ -1855,7 +1856,7 @@
   "info": {
     "title": "Siryaxis API",
     "description": "",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "contact": {}
   },
   "tags": [],
@@ -1874,9 +1875,61 @@
       }
     },
     "schemas": {
+      "ReceiptSummary": {
+        "type": "object",
+        "properties": {
+          "receiptId": {
+            "type": "string"
+          },
+          "amountCentavos": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "refundOf": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "receiptId",
+          "amountCentavos",
+          "currency",
+          "refundOf"
+        ]
+      },
+      "PaymentSummary": {
+        "type": "object",
+        "properties": {
+          "lastReceipt": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReceiptSummary"
+              }
+            ]
+          },
+          "discrepancies": {
+            "type": "number"
+          },
+          "refundable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "lastReceipt",
+          "discrepancies",
+          "refundable"
+        ]
+      },
       "Membership": {
         "type": "object",
         "properties": {
+          "payments": {
+            "$ref": "#/components/schemas/PaymentSummary"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -1913,6 +1966,7 @@
           }
         },
         "required": [
+          "payments",
           "status",
           "startsAt",
           "endsAt",

@@ -20,9 +20,28 @@ class FakeLocalApi extends LocalApi {
     String? version,
   }) async {
     if (action != null) {
-      state = action == 'mes' ? 'activa' : 'cancelada';
+      state = switch (action) {
+        'mes' => 'activa',
+        'reembolsar' => 'vencida',
+        _ => 'cancelada',
+      };
     }
-    return {'status': state, 'notice': '', 'eligible': false, 'version': '1'};
+    return {
+      'status': state,
+      'notice': '',
+      'eligible': false,
+      'version': '1',
+      'payments': {
+        'lastReceipt': state == 'pendiente'
+            ? null
+            : {
+                'receiptId': 'prueba',
+                'refundOf': state == 'vencida' ? 'original' : null,
+              },
+        'refundable': ['activa', 'cancelada'].contains(state),
+        'discrepancies': 0,
+      },
+    };
   }
 
   @override
@@ -109,6 +128,10 @@ void main() {
     await tester.tap(find.text('Cancelar al finalizar el período'));
     await tester.pumpAndSettle();
     expect(find.text('Membresía cancelada'), findsOneWidget);
+    await tester.tap(find.text('Simular devolución del último mes (Q50)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Membresía vencida'), findsOneWidget);
+    expect(find.textContaining('Devolución de Q50'), findsOneWidget);
   });
   testWidgets(
     'apela el rechazo propio y muestra el resultado de la solicitud',
