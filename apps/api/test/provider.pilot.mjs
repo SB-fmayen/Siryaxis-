@@ -245,22 +245,22 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       );
       await manager.query(
         `INSERT INTO siryaxis.provider_coverage(provider_id,municipality_code,travel_fee_centavos)
-       SELECT id,'0136',0 FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::text[])`,
+       SELECT id,'0136',0 FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::varchar[])`,
         [temporary],
       );
       await manager.query(
         `INSERT INTO siryaxis.provider_offer(provider_id,service_id,price_from_centavos,pricing_unit,modality)
-       SELECT id,$2,5000,'hora','presencial' FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::text[])`,
+       SELECT id,$2,5000,'hora','presencial' FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::varchar[])`,
         [temporary, serviceId],
       );
       await manager.query(
         `INSERT INTO siryaxis.verification_case(provider_id,request_id,consent_version,status,reviewer_uid,expires_at)
-       SELECT id,gen_random_uuid(),'verificacion-demo-v1','aprobado',$2,now()+interval '1 day' FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::text[])`,
+       SELECT id,gen_random_uuid(),'verificacion-demo-v1','aprobado',$2,now()+interval '1 day' FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::varchar[])`,
         [temporary, b.uid],
       );
       await manager.query(
         `INSERT INTO siryaxis.membership_event(provider_id,request_id,action,starts_at,ends_at,months,receipt_era)
-       SELECT id,gen_random_uuid(),'mes',now(),now()+interval '1 month',1,false FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::text[])`,
+       SELECT id,gen_random_uuid(),'mes',now(),now()+interval '1 month',1,false FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::varchar[])`,
         [temporary],
       );
     });
@@ -376,11 +376,228 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       409,
     );
     await act("mes", fullyReturned.version);
+    const requests = "/api/v1/requests";
+    const outsider = await account();
+    const authorize = (call, person = b) =>
+      call.set("Authorization", person.token);
+    const order = {
+      requestId: randomUUID(),
+      serviceId,
+      municipalityCode: "0136",
+      description: "Revisión de grifo sintético",
+      address: "Ubicación privada QA 98",
+      scheduledAt: new Date(
+        Math.floor(Date.now() / 60000) * 60000 + 86400000,
+      ).toISOString(),
+    };
+    const create = (data) => authorize(api.post(requests)).send(data);
+    const opportunities = async (person) =>
+      (
+        await check(
+          authorize(api.get(requests + "/opportunities"), person),
+          200,
+        )
+      ).body;
+    await check(api.get(requests), 401);
+    await check(create({ ...order, ownerUid: a.uid }), 400);
+    await check(
+      create({ ...order, scheduledAt: new Date(0).toISOString() }),
+      400,
+    );
+    await check(
+      create({ ...order, description: "Visitar " + order.address }),
+      400,
+    );
+    await check(create({ ...order, description: "Llamar al 5555-5555" }), 400);
+    const [draft, replayed] = await Promise.all([
+      check(create(order), 201),
+      check(create(order), 201),
+    ]);
+    const requestId = draft.body.id;
+    assert.equal(requestId, replayed.body.id);
+    await check(create({ ...order, address: "Otro lugar ficticio" }), 409);
+    const base = requests + "/" + requestId;
+    const state = (action, person = b) =>
+      authorize(api.put(base + "/" + action), person);
+    const hasOpportunity = async (person) =>
+      (await opportunities(person)).find((x) => x.id === requestId);
+    assert.equal(await hasOpportunity(a), undefined);
+    await check(state("publish", a), 404);
+    await check(state("publish"), 403);
+    const emulator = "http://127.0.0.1:9099";
+    const phoneAction = async (action, data) => {
+      const response = await fetch(
+        emulator +
+          "/identitytoolkit.googleapis.com/v1/accounts:" +
+          action +
+          "?key=demo",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data),
+        },
+      );
+      assert.equal(response.status, 200, action);
+      return response.json();
+    };
+    const phoneNumber =
+      "+50255" +
+      String(randomBytes(4).readUInt32BE() % 1000000).padStart(6, "0");
+    const { sessionInfo } = await phoneAction("sendVerificationCode", {
+      phoneNumber,
+    });
+    const { verificationCodes } = await (
+      await fetch(
+        emulator + "/emulator/v1/projects/demo-siryaxis/verificationCodes",
+      )
+    ).json();
+    const sms = verificationCodes.find((x) => x.sessionInfo === sessionInfo);
+    const linked = await phoneAction("signInWithPhoneNumber", {
+      sessionInfo,
+      code: sms.code,
+      idToken: b.token.slice(7),
+    });
+    const client = { uid: b.uid, token: "Bearer " + linked.idToken };
+    assert.ok(linked.localId === b.uid);
+    const photoInput = await sharp({
+      create: { width: 20, height: 20, channels: 3, background: "blue" },
+    })
+      .jpeg()
+      .toBuffer();
+    const attach = (person, bytes) =>
+      authorize(api.post(base + "/photos"), person).attach("image", bytes, {
+        filename: "test.jpg",
+        contentType: "image/jpeg",
+      });
+    await check(attach(outsider, photoInput), 404);
+    await check(attach(client, Buffer.from("falsa")), 400);
+    const photoId = (await check(attach(client, photoInput), 201)).body.id;
+    assert.equal(
+      (await check(attach(client, photoInput), 201)).body.id,
+      photoId,
+    );
+    const privatePath = base + "/photos/" + photoId;
+    await check(authorize(api.get(privatePath), client), 200);
+    await check(authorize(api.delete(privatePath), outsider), 404);
+    await check(authorize(api.delete(privatePath), client), 204);
+    const photoUrl =
+      base +
+      "/photos/" +
+      (await check(attach(client, photoInput), 201)).body.id;
+    await Promise.all([
+      check(state("publish", client), 204),
+      check(state("publish", client), 204),
+    ]);
+    await check(attach(client, photoInput), 409);
+    const mine = (await check(authorize(api.get(requests), client), 200))
+      .body[0];
+    assert.equal(mine.status, "publicada");
+    assert.equal(mine.address, order.address);
+    assert.equal(mine.photos.length, 1);
+    const publicItem = await hasOpportunity(a);
+    assert.deepEqual(Object.keys(publicItem).sort(), [
+      "description",
+      "id",
+      "municipality",
+      "scheduledAt",
+      "service",
+    ]);
+    assert.equal(publicItem.description, order.description);
+    await owner.query(
+      "UPDATE siryaxis.client_account SET status='suspendida' WHERE uid=$1",
+      [a.uid],
+    );
+    await check(authorize(api.get(requests + "/opportunities"), a), 403);
+    await owner.query(
+      "UPDATE siryaxis.client_account SET status='activa' WHERE uid=$1",
+      [a.uid],
+    );
+    const expire = async (expired) =>
+      owner.query(
+        "UPDATE siryaxis.verification_case SET expires_at=now()+make_interval(days=>$2::integer) WHERE provider_id=$1",
+        [first.id, expired ? -1 : 365],
+      );
+    await expire(true);
+    assert.equal(await hasOpportunity(a), undefined);
+    await expire(false);
+    const paidThrough = async (months) =>
+      owner.query(
+        "UPDATE siryaxis.membership_event SET starts_at=now()-interval '1 month',ends_at=now()+make_interval(months=>$2::integer) WHERE provider_id=$1 AND seq=(SELECT max(seq) FROM siryaxis.membership_event WHERE provider_id=$1)",
+        [first.id, months],
+      );
+    await paidThrough(0);
+    assert.equal(await hasOpportunity(a), undefined);
+    await paidThrough(1);
+    assert.deepEqual(await hasOpportunity(a), publicItem);
+    const anotherService = categories
+      .flatMap((category) => category.services)
+      .find((item) => item.active && item.id !== serviceId);
+    const different = (
+      await check(
+        authorize(api.post(requests), client).send({
+          ...order,
+          requestId: randomUUID(),
+          serviceId: anotherService.id,
+        }),
+        201,
+      )
+    ).body.id;
+    await check(
+      authorize(api.put(requests + "/" + different + "/publish"), client),
+      204,
+    );
+    assert.ok(!(await opportunities(a)).some((row) => row.id === different));
+    assert.equal(await hasOpportunity(outsider), undefined);
+    assert.equal(await hasOpportunity(client), undefined);
+    for (const person of [a, outsider]) {
+      await check(authorize(api.get(photoUrl), person), 404);
+      await check(state("cancel", person), 404);
+      assert.ok(
+        !(await check(authorize(api.get(requests), person), 200)).body.some(
+          (row) => row.id === requestId,
+        ),
+      );
+    }
+    const away = (
+      await check(
+        authorize(api.post(requests), client).send({
+          ...order,
+          requestId: randomUUID(),
+          municipalityCode: "0135",
+        }),
+        201,
+      )
+    ).body.id;
+    await check(
+      authorize(api.put(requests + "/" + away + "/publish"), client),
+      204,
+    );
+    assert.ok(!(await opportunities(a)).some((item) => item.id === away));
+    await check(state("cancel", client), 204);
+    await check(state("cancel", client), 204);
+    await check(state("publish", client), 409);
+    assert.equal(await hasOpportunity(a), undefined);
+    const ongoing = (
+      await check(
+        authorize(api.post(requests), client).send({
+          ...order,
+          requestId: randomUUID(),
+        }),
+        201,
+      )
+    ).body.id;
+    await check(
+      authorize(api.put(requests + "/" + ongoing + "/publish"), client),
+      204,
+    );
+    assert.ok((await opportunities(a)).some((row) => row.id === ongoing));
     await owner.query(
       "UPDATE siryaxis.verification_case SET status='revocado',expires_at=null WHERE provider_id=$1",
       [first.id],
     );
+    assert.ok(!(await opportunities(a)).some((row) => row.id === ongoing));
     assert.deepEqual(await search(), empty);
+    assert.equal(await hasOpportunity(a), undefined);
     assert.equal((await membership()).eligible, false);
     assert.deepEqual(first.coverage, input.coverage);
     assert.deepEqual(first.offers, input.offers);
@@ -549,6 +766,14 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
     try {
       if (owner.isInitialized && uids.length)
         await owner.transaction(async (manager) => {
+          await manager.query(
+            "DELETE FROM siryaxis.request_photo WHERE request_id IN (SELECT id FROM siryaxis.service_request WHERE owner_uid=ANY($1::varchar[]))",
+            [uids],
+          );
+          await manager.query(
+            "DELETE FROM siryaxis.service_request WHERE owner_uid=ANY($1::varchar[])",
+            [uids],
+          );
           for (const table of [
             "sandbox_receipt",
             "membership_event",

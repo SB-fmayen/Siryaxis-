@@ -34,6 +34,9 @@ class FakeLocalApi extends LocalApi {
     );
   }
 
+  @override
+  Future<List<Map<String, dynamic>>> requests({bool offers = false}) async =>
+      [];
   ProviderDraft? capturedProfile;
   Verification? currentVerification;
   String state = 'pendiente';
@@ -270,13 +273,16 @@ void main() {
     await tester.tap(profile);
     await tester.pumpAndSettle();
     expect(find.text('Verificación aprobada'), findsOneWidget);
-    await tester.tap(find.text('Crear borrador de prueba'));
+    await tester.tap(find.text('Preparar solicitud'));
     await tester.pumpAndSettle();
     expect(find.text('Mis solicitudes'), findsOneWidget);
-    expect(find.text('Agua en Orden · Amatitlán'), findsOneWidget);
-    await tester.tap(find.text('Quitar borrador'));
+    expect(find.text('Nueva solicitud'), findsOneWidget);
+    await tester.tap(find.text('Nueva solicitud'));
     await tester.pumpAndSettle();
-    expect(find.text('Aún no tenés solicitudes'), findsOneWidget);
+
+    expect(find.text('Dirección privada de prueba'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Proveedor'));
     await tester.pumpAndSettle();
     expect(find.text('Q50 / mes'), findsOneWidget);

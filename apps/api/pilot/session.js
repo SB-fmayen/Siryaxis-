@@ -5,6 +5,40 @@ const secondFactor = document.querySelector("#second-factor");
 const api = "/api/v1/auth/";
 const sessionHeaders = { "X-Siryaxis-Request": "session" };
 let challenge;
+const phoneForm = document.querySelector("#request-phone");
+let linking;
+function resetPhone() {
+  linking = undefined;
+  phoneForm.reset();
+  phoneForm.hidden = true;
+}
+document.querySelector("#cancel-phone").onclick = () => {
+  resetPhone();
+  show(false, "Podés volver a ingresar.");
+};
+phoneForm.onsubmit = async (event) => {
+  event.preventDefault();
+  const pending = linking;
+  if (!pending) return;
+  const code = phoneForm.elements.otp.value;
+  phoneForm.reset();
+  try {
+    const verified = await identityRequest(
+      "v1/accounts:signInWithPhoneNumber",
+      { idToken: pending.idToken, sessionInfo: pending.sessionInfo, code },
+    );
+    if (linking !== pending) return;
+    if (verified.localId !== pending.localId) throw new Error();
+    resetPhone();
+    await finishLogin(verified.idToken, pending.accept);
+  } catch {
+    if (!linking) show(false, "Volvé a ingresar para continuar.");
+    else
+      status.textContent =
+        "No se pudo vincular el teléfono. Revisá el código del emulador.";
+  }
+};
+window.addEventListener("pagehide", resetPhone);
 
 async function identityRequest(route, body) {
   const response = await fetch(
@@ -101,6 +135,22 @@ form.addEventListener("submit", async (event) => {
       secondFactor.hidden = false;
       status.textContent =
         "Introduce el código de segundo factor del emulador.";
+    } else if (form.elements.requestPhone.value.trim()) {
+      const phoneNumber = form.elements.requestPhone.value.trim();
+      const { sessionInfo } = await identityRequest(
+        "v1/accounts:sendVerificationCode",
+        { phoneNumber },
+      );
+      linking = {
+        sessionInfo,
+        idToken: result.idToken,
+        localId: result.localId,
+        accept,
+      };
+      form.hidden = true;
+      phoneForm.hidden = false;
+      status.textContent =
+        "Ingresá el código sintético del emulador para habilitar publicaciones.";
     } else {
       await finishLogin(result.idToken, accept);
     }

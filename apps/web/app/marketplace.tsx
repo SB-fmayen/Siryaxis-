@@ -22,7 +22,6 @@ const categoryIcons: Record<string, string> = {
 const loginUrl = "http://127.0.0.1:3001/piloto/";
 type View = "explore" | "requests" | "provider" | "admin";
 type DemoState = "normal" | "loading" | "error";
-type RequestDraft = { provider: Provider; municipality: string };
 
 function ProviderCard({
   provider,
@@ -75,7 +74,6 @@ export default function Marketplace() {
   const [query, setQuery] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<Provider | null>(null);
-  const [drafts, setDrafts] = useState<RequestDraft[]>([]);
   const municipality =
     catalog?.municipalities.find((place) => place.code === municipalityCode)
       ?.name ?? "tu municipio";
@@ -141,24 +139,6 @@ export default function Marketplace() {
     setSelected(provider);
     dialog.current?.showModal();
   }
-  function addDraft() {
-    if (!selected) return;
-    if (session === "guest") {
-      window.location.href = loginUrl;
-      return;
-    }
-    if (
-      !drafts.some(
-        (draft) =>
-          draft.provider.id === selected.id &&
-          draft.municipality === municipality,
-      )
-    ) {
-      setDrafts([...drafts, { provider: selected, municipality }]);
-    }
-    dialog.current?.close();
-    navigate("requests");
-  }
 
   return (
     <div className="shell">
@@ -181,7 +161,7 @@ export default function Marketplace() {
               aria-current={view === "requests" ? "page" : undefined}
               onClick={() => navigate("requests")}
             >
-              Mis solicitudes{drafts.length > 0 ? ` (${drafts.length})` : ""}
+              Mis solicitudes
             </button>
             <button
               aria-current={view === "provider" ? "page" : undefined}
@@ -371,59 +351,36 @@ export default function Marketplace() {
           <section className="section inner-view">
             <p className="eyebrow">Tu actividad</p>
             <h1>Mis solicitudes</h1>
-            <p className="muted">
-              Borradores de demostración. No se envían a proveedores.
+            <p>
+              Guardá tu solicitud en privado y publicala cuando esté lista. La
+              dirección y las fotos quedan solo para vos.
             </p>
-            {session === "guest" && (
-              <a className="text-button" href={loginUrl}>
-                Ingresá para crear borradores
-              </a>
-            )}
-            {drafts.length === 0 ? (
-              <div className="feedback">
-                <h2>Aún no tenés solicitudes</h2>
-                <button className="primary" onClick={() => navigate("explore")}>
-                  Explorar servicios
-                </button>
-              </div>
-            ) : (
-              <div className="draft-list">
-                {drafts.map(({ provider, municipality: place }) => (
-                  <article
-                    className="provider-card"
-                    key={`${provider.id}-${place}`}
-                  >
-                    <div>
-                      <span className="eyebrow">Borrador</span>
-                      <h2>{provider.category}</h2>
-                      <p>
-                        {provider.name} · {place}
-                      </p>
-                    </div>
-                    <button
-                      className="text-button"
-                      onClick={() =>
-                        setDrafts(
-                          drafts.filter(
-                            (draft) =>
-                              draft.provider.id !== provider.id ||
-                              draft.municipality !== place,
-                          ),
-                        )
-                      }
-                    >
-                      Quitar borrador
-                    </button>
-                  </article>
-                ))}
-              </div>
-            )}
+            <a
+              className="primary"
+              href={
+                session === "guest"
+                  ? loginUrl
+                  : loginUrl + "requests.html?municipality=" + municipalityCode
+              }
+            >
+              {session === "guest"
+                ? "Ingresá para crear solicitudes"
+                : "Crear o consultar solicitudes"}
+            </a>
           </section>
         )}
         {view === "provider" && (
           <section className="section inner-view">
             <p className="eyebrow">Modo proveedor · ejemplo</p>
             <h1>Ofrecé tus servicios</h1>
+            {session !== "guest" && (
+              <a
+                className="text-button"
+                href={loginUrl + "requests.html#opportunities"}
+              >
+                Ver oportunidades en mi cobertura
+              </a>
+            )}
             <p className="muted">
               Prepará tu perfil para atender solicitudes de tu comunidad.
             </p>
@@ -554,12 +511,24 @@ export default function Marketplace() {
             </div>
             <h3>Solicitar servicio</h3>
             <p>
-              Creá un borrador de ejemplo para {municipality}. No se registra
-              dirección ni se contacta al proveedor.
+              Publicá para todos los proveedores elegibles que cubren{" "}
+              {municipality}. La solicitud no se envía exclusivamente a este
+              perfil.
             </p>
-            <button className="primary" onClick={addDraft}>
-              Crear borrador de prueba
-            </button>
+            <a
+              className="primary"
+              href={
+                session === "guest"
+                  ? loginUrl
+                  : loginUrl +
+                    "requests.html?municipality=" +
+                    municipalityCode +
+                    "&category=" +
+                    encodeURIComponent(category)
+              }
+            >
+              Preparar solicitud
+            </a>
           </>
         )}
       </dialog>

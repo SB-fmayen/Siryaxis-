@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- T15. Solicitudes en web y Android con borradores privados, horario de Guatemala, fotos del titular, publicación y cancelación. Los proveedores elegibles ven oportunidades por servicio y cobertura.
+
 - T14. Directorio web y Android por cobertura, categoría y texto con perfiles de prueba elegibles, paginación e índice local por municipio.
 
 - T03. Base del monorepo con API, web y app Flutter, dependencias fijadas y controles de CI.

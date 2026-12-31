@@ -353,7 +353,13 @@ class LocalApi {
     return ProviderDraft.fromJson(result.body as Map<String, dynamic>);
   }
 
-  Future<void> uploadProviderPhoto(Uint8List bytes, String mime) async {
+  Future<void> uploadProviderPhoto(Uint8List bytes, String mime) =>
+      _uploadPhoto('provider/me/photos', bytes, mime);
+
+  Future<void> uploadRequestPhoto(String id, Uint8List bytes, String mime) =>
+      _uploadPhoto('requests/$id/photos', bytes, mime);
+
+  Future<void> _uploadPhoto(String path, Uint8List bytes, String mime) async {
     if (bytes.isEmpty ||
         bytes.length > 2 * 1024 * 1024 ||
         !['image/jpeg', 'image/png', 'image/webp'].contains(mime)) {
@@ -372,12 +378,92 @@ class LocalApi {
       ..add(utf8.encode('\r\n--$boundary--\r\n'));
     final result = await _request(
       'POST',
-      '${_api}provider/me/photos',
+      '$_api$path',
       token: _requireToken(),
       binary: content.takeBytes(),
       contentType: 'multipart/form-data; boundary=$boundary',
     );
     if (result.status != 201) throw StateError('No se guardó la imagen');
+  }
+
+  Future<List<Map<String, dynamic>>> requests({bool offers = false}) async {
+    final rows = await _get(
+      offers ? 'requests/opportunities' : 'requests',
+      token: _requireToken(),
+    );
+    return (rows as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> createRequest(Map<String, dynamic> input) async {
+    final result = await _request(
+      'POST',
+      '${_api}requests',
+      token: _requireToken(),
+      body: input,
+    );
+    if (result.status != 201) {
+      throw StateError(
+        'Revisá el servicio, el horario y la descripción sin datos privados.',
+      );
+    }
+  }
+
+  Future<void> changeRequest(String id, String action) async {
+    if (!['publish', 'cancel'].contains(action)) throw ArgumentError();
+    final result = await _request(
+      'PUT',
+      '${_api}requests/$id/$action',
+      token: _requireToken(),
+    );
+    if (result.status == 403) {
+      throw StateError(
+        'Verificá el teléfono de prueba +502 antes de publicar.',
+      );
+    }
+    if (result.status != 204) {
+      throw StateError('Actualizá la solicitud y revisá el horario.');
+    }
+  }
+
+  Future<Uint8List> requestPhoto(String id, String photo) async {
+    final result = await _request(
+      'GET',
+      '${_api}requests/$id/photos/$photo',
+      token: _requireToken(),
+      readBinary: true,
+    );
+    if (result.status != 200) throw StateError('Foto no disponible');
+    return result.body as Uint8List;
+  }
+
+  Future<void> deleteRequestPhoto(String id, String photo) async {
+    final result = await _request(
+      'DELETE',
+      '${_api}requests/$id/photos/$photo',
+      token: _requireToken(),
+    );
+    if (result.status != 204) throw StateError('Foto no disponible');
+  }
+
+  Future<String> beginRequestPhone(String phone) async {
+    if (!RegExp(r'^\+502[0-9]{8}$').hasMatch(phone)) {
+      throw StateError('Número de prueba inválido');
+    }
+    final response = await _identityRequest(
+      'v1/accounts:sendVerificationCode',
+      {'phoneNumber': phone},
+    );
+    return response['sessionInfo'] as String;
+  }
+
+  Future<void> confirmRequestPhone(String session, String code) async {
+    final token = _requireToken();
+    final response = await _identityRequest(
+      'v1/accounts:signInWithPhoneNumber',
+      {'sessionInfo': session, 'code': code, 'idToken': token},
+    );
+    if (_token != token) throw StateError('La sesión cambió');
+    await _activate(response['idToken'] as String, false);
   }
 
   Future<Verification?> verification() async {

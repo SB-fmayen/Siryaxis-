@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'discovery.dart';
+import 'requests_screen.dart';
 import 'local_api.dart';
 import 'login_dialog.dart';
 import 'provider_editor.dart';
@@ -41,8 +42,6 @@ class SiryaxisApp extends StatelessWidget {
 }
 
 enum DemoState { normal, loading, error }
-
-typedef Draft = ({ProviderProfile provider, String municipality});
 
 class MarketplaceScreen extends StatefulWidget {
   const MarketplaceScreen({super.key, this.api});
@@ -103,7 +102,6 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   }
 
   final search = TextEditingController();
-  final drafts = <Draft>[];
 
   @override
   void initState() {
@@ -139,14 +137,12 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       setState(() {
         role = value;
         if (role != LocalRole.operator && tab == 3) tab = 0;
-        if (role == LocalRole.guest) drafts.clear();
       });
     } catch (_) {
       if (mounted) {
         setState(() {
           role = LocalRole.guest;
           tab = 0;
-          drafts.clear();
         });
       }
     }
@@ -252,7 +248,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
               const StatusLabel('Membresía activa'),
               const SizedBox(height: 12),
               Text(
-                'Creá un borrador de prueba para $place. No se registra dirección ni se contacta al proveedor.',
+                'Al publicar en $place, todos los proveedores elegibles con cobertura podrán ver la oportunidad.',
               ),
             ],
           ),
@@ -264,7 +260,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Crear borrador de prueba'),
+            child: const Text('Preparar solicitud'),
           ),
         ],
       ),
@@ -274,15 +270,25 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       await account();
       return;
     }
-    setState(() {
-      if (!drafts.any(
-        (draft) =>
-            draft.provider.id == provider.id && draft.municipality == place,
-      )) {
-        drafts.add((provider: provider, municipality: place));
-      }
-      tab = 1;
-    });
+    selectTab(1);
+    openRequests();
+  }
+
+  void openRequests({bool offers = false}) {
+    final data = catalog;
+    if (data == null) return;
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RequestsScreen(
+          api: api,
+          catalog: data,
+          code: municipalityCode,
+          category: category,
+          offers: offers,
+        ),
+      ),
+    );
   }
 
   @override
@@ -624,39 +630,18 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
 
   List<Widget> requests() => [
     const SectionTitle('Mis solicitudes'),
-    const Text('Borradores de demostración. No se envían a proveedores.'),
+    const Text(
+      'La dirección y las fotos quedan privadas. Solo usá datos de prueba.',
+    ),
     if (role == LocalRole.guest)
       TextButton(
         onPressed: account,
-        child: const Text('Ingresá para crear borradores'),
-      ),
-    const SizedBox(height: 16),
-    if (drafts.isEmpty)
-      FeedbackCard(
-        title: 'Aún no tenés solicitudes',
-        action: 'Explorar servicios',
-        onPressed: () => selectTab(0),
+        child: const Text('Ingresá para crear solicitudes'),
       )
     else
-      ...drafts.map(
-        (draft) => Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const StatusLabel('Borrador'),
-                const SizedBox(height: 8),
-                SectionTitle(draft.provider.category),
-                Text('${draft.provider.name} · ${draft.municipality}'),
-                TextButton(
-                  onPressed: () => setState(() => drafts.remove(draft)),
-                  child: const Text('Quitar borrador'),
-                ),
-              ],
-            ),
-          ),
-        ),
+      FilledButton(
+        onPressed: catalog == null ? null : () => openRequests(),
+        child: const Text('Crear o consultar solicitudes'),
       ),
   ];
 
@@ -696,7 +681,11 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
 
   List<Widget> providerMode() => [
     const SectionTitle('Ofrecé tus servicios'),
-    const Text('Modo proveedor · ejemplo'),
+    if (role != LocalRole.guest)
+      OutlinedButton(
+        onPressed: catalog == null ? null : () => openRequests(offers: true),
+        child: const Text('Ver oportunidades de mi cobertura'),
+      ),
     if (role != LocalRole.guest)
       FilledButton(
         onPressed: () => Navigator.push<void>(

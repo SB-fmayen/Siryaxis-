@@ -32,6 +32,19 @@
             local.</label
           >
         </p>
+        <p>
+          <label
+            >Teléfono ficticio opcional para publicar solicitudes
+            <input
+              type="tel"
+              name="requestPhone"
+              pattern="[+]502[0-9]{8}"
+              placeholder="+502 y ocho dígitos"
+              autocomplete="off"
+          /></label>
+          Ingresá solo un número nuevo de prueba del emulador. Si ya lo
+          vinculaste, dejá el campo vacío.
+        </p>
         <button value="login">Iniciar sesión</button>
         <button value="register">Crear cuenta de cliente</button>
       </form>
@@ -54,8 +67,23 @@
         <button>Confirmar segundo factor</button>
         <button type="button" id="cancel-factor">Cancelar</button>
       </form>
+      <form id="request-phone" hidden autocomplete="off">
+        <label
+          >Código de prueba para vincular teléfono en Firebase Auth Emulator
+          <input
+            name="otp"
+            type="password"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            required
+        /></label>
+        <button>Confirmar teléfono ficticio</button>
+        <button id="cancel-phone" type="button">Volver al ingreso</button>
+      </form>
       <p><a href="http://127.0.0.1:3000/">Volver a Siryaxis</a></p>
       <p>
+        <a href="./requests.html">Mis solicitudes y oportunidades</a>
         <a href="./verification.html">Verificación y bandeja de revisión</a>
       </p>
     </main>

@@ -1,0 +1,419 @@
+import 'package:file_selector/file_selector.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'local_api.dart';
+
+class RequestsScreen extends StatefulWidget {
+  const RequestsScreen({
+    super.key,
+    required this.api,
+    required this.catalog,
+    required this.code,
+    required this.category,
+    required this.offers,
+  });
+  final LocalApi api;
+  final Catalog catalog;
+  final String code, category;
+  final bool offers;
+  @override
+  State<RequestsScreen> createState() => _RequestsScreenState();
+}
+
+class _RequestsScreenState extends State<RequestsScreen> {
+  final description = TextEditingController();
+  final address = TextEditingController();
+  final number = TextEditingController();
+  final code = TextEditingController();
+  late String place = widget.code;
+  late final services = [
+    for (final c in widget.catalog.categories.where((c) => c.active))
+      for (final s in c.services.where((s) => s.active))
+        (id: s.id, label: '${c.name} · ${s.name}', slug: c.slug),
+  ];
+  late String? service =
+      services.where((s) => s.slug == widget.category).firstOrNull?.id ??
+      services.firstOrNull?.id;
+  DateTime? schedule;
+  String? challenge, notice;
+  var busy = false;
+  List<Map<String, dynamic>> rows = [];
+  String requestId = newRequestId();
+  final apiOffset = const Duration(hours: 6);
+
+  @override
+  void initState() {
+    super.initState();
+    refresh();
+  }
+
+  @override
+  void dispose() {
+    for (final field in [description, address, number, code]) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> refresh([Future<void> Function()? action]) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      notice = null;
+    });
+    try {
+      if (action != null) await action();
+      if (!mounted) return;
+      final data = await widget.api.requests(offers: widget.offers);
+      if (mounted) setState(() => rows = data);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          rows = [];
+          notice = error is StateError ? error.message : 'No pudimos completar la acción. Actualizá para verificar el estado.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  String gt(DateTime date) => date
+      .toUtc()
+      .subtract(apiOffset)
+      .toIso8601String()
+      .substring(0, 16)
+      .replaceFirst('T', ' ');
+  Future<void> selectSchedule() async {
+    final now = DateTime.now().toUtc().subtract(apiOffset);
+    final day = await showDatePicker(
+      context: context,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(const Duration(days: 180)),
+    );
+    if (day == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: const TimeOfDay(hour: 9, minute: 0),
+    );
+    if (time == null || !mounted) return;
+    setState(
+      () => schedule = DateTime.utc(
+        day.year,
+        day.month,
+        day.day,
+        time.hour,
+        time.minute,
+      ).add(apiOffset),
+    );
+  }
+
+  Future<void> save() async {
+    if (service == null ||
+        schedule == null ||
+        !schedule!.isAfter(DateTime.now()) ||
+        description.text.trim().length < 8 ||
+        address.text.trim().length < 5) {
+      throw StateError(
+        'Completá la descripción, la dirección de prueba y una fecha futura.',
+      );
+    }
+    await widget.api.createRequest({
+      'requestId': requestId,
+      'municipalityCode': place,
+      'serviceId': service,
+      'scheduledAt': schedule!.toIso8601String(),
+      'description': description.text.trim(),
+      'address': address.text.trim(),
+    });
+    if (!mounted) return;
+    requestId = newRequestId();
+    description.clear();
+    address.clear();
+    schedule = null;
+  }
+
+  Future<void> upload(String id) async {
+    final file = await openFile(
+      acceptedTypeGroups: [
+        const XTypeGroup(
+          label: 'Imágenes de prueba',
+          extensions: ['jpg', 'jpeg', 'png', 'webp'],
+          mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+        ),
+      ],
+    );
+    if (file == null || !mounted) return;
+    final mime = {
+      'jpg': 'image/jpeg',
+      'jpeg': 'image/jpeg',
+      'png': 'image/png',
+      'webp': 'image/webp',
+    }[file.name.split('.').last.toLowerCase()];
+    if (mime == null || await file.length() > 2097152) {
+      throw StateError('Usá JPEG, PNG o WebP de hasta 2 MiB.');
+    }
+    await widget.api.uploadRequestPhoto(id, await file.readAsBytes(), mime);
+  }
+
+  Future<void> view(String id, String photo) async {
+    final bytes = await widget.api.requestPhoto(id, photo);
+    if (!mounted) return;
+    final image = MemoryImage(bytes);
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Foto privada'),
+          content: Image(image: image),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cerrar'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      await image.evict();
+    }
+  }
+
+  Widget card(Map<String, dynamic> row) {
+    final id = row['id'] as String;
+    final draft = row['status'] == 'borrador';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${row['service']} · ${row['municipality']}',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            Text(
+              '${gt(DateTime.parse(row['scheduledAt'] as String))} · Guatemala',
+            ),
+            Text(row['description'] as String),
+            if (!widget.offers) ...[
+              Text('Estado: ${row['status']}'),
+              Text('Dirección privada: ${row['address']}'),
+              for (final photo in (row['photos'] as List).cast<String>())
+                Wrap(
+                  children: [
+                    TextButton(
+                      onPressed: () => refresh(() => view(id, photo)),
+                      child: const Text('Ver foto privada'),
+                    ),
+                    if (draft)
+                      TextButton(
+                        onPressed: () => refresh(
+                          () => widget.api.deleteRequestPhoto(id, photo),
+                        ),
+                        child: const Text('Quitar foto'),
+                      ),
+                  ],
+                ),
+              if (draft) ...[
+                if ((row['photos'] as List).length < 3)
+                  OutlinedButton(
+                    onPressed: () => refresh(() => upload(id)),
+                    child: const Text('Agregar foto privada'),
+                  ),
+                FilledButton(
+                  onPressed: () =>
+                      refresh(() => widget.api.changeRequest(id, 'publish')),
+                  child: const Text('Publicar solicitud'),
+                ),
+              ],
+              if (row['status'] != 'cancelada')
+                TextButton(
+                  onPressed: () =>
+                      refresh(() => widget.api.changeRequest(id, 'cancel')),
+                  child: const Text('Cancelar solicitud'),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(widget.offers ? 'Oportunidades' : 'Mis solicitudes'),
+      actions: [
+        IconButton(
+          onPressed: busy ? null : () => refresh(),
+          tooltip: 'Actualizar',
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(18),
+        child: AbsorbPointer(
+          absorbing: busy,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (busy) const LinearProgressIndicator(),
+              if (notice != null)
+                Semantics(liveRegion: true, child: Text(notice!)),
+              if (widget.offers)
+                const Text(
+                  'Trabajos vigentes para tus servicios y municipios de cobertura.',
+                )
+              else ...[
+                const Text(
+                  'Solo datos de prueba. La dirección y las fotos son privadas. Al publicar se comparte el servicio, municipio, horario y descripción con proveedores elegibles. Máximo 10 solicitudes en 24 horas y hasta 180 días de anticipación.',
+                ),
+                ExpansionTile(
+                  title: const Text('Nueva solicitud'),
+                  children: [
+                    DropdownButtonFormField<String>(
+                      initialValue: service,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Servicio'),
+                      items: services
+                          .map(
+                            (s) => DropdownMenuItem(
+                              value: s.id,
+                              child: Text(
+                                s.label,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) => service = value,
+                    ),
+                    DropdownButtonFormField<String>(
+                      initialValue: place,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Municipio'),
+                      items: widget.catalog.municipalities
+                          .map(
+                            (m) => DropdownMenuItem(
+                              value: m.code,
+                              child: Text(
+                                '${m.name} · ${m.code}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) {
+                        if (value != null) place = value;
+                      },
+                    ),
+                    OutlinedButton(
+                      onPressed: selectSchedule,
+                      child: Text(
+                        schedule == null
+                            ? 'Elegir fecha y hora de Guatemala'
+                            : gt(schedule!),
+                      ),
+                    ),
+                    TextField(
+                      controller: description,
+                      maxLines: 3,
+                      maxLength: 600,
+                      decoration: const InputDecoration(
+                        labelText: 'Descripción sin dirección ni contacto',
+                      ),
+                    ),
+                    TextField(
+                      controller: address,
+                      maxLength: 180,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      decoration: const InputDecoration(
+                        labelText: 'Dirección privada de prueba',
+                      ),
+                    ),
+                    FilledButton(
+                      onPressed: () => refresh(save),
+                      child: const Text('Guardar borrador privado'),
+                    ),
+                  ],
+                ),
+                ExpansionTile(
+                  title: const Text(
+                    'Verificar teléfono de prueba para publicar',
+                  ),
+                  children: [
+                    const Text(
+                      'Usá un número ficticio +502. Consultá el código en Firebase Auth Emulator.',
+                    ),
+                    if (challenge == null) ...[
+                      TextField(
+                        controller: number,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Teléfono de prueba +502',
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => refresh(() async {
+                          challenge = await widget.api.beginRequestPhone(
+                            number.text.trim(),
+                          );
+                        }),
+                        child: const Text('Generar código local'),
+                      ),
+                    ] else ...[
+                      TextField(
+                        controller: code,
+                        obscureText: true,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Código del emulador',
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => refresh(() async {
+                          await widget.api.confirmRequestPhone(
+                            challenge!,
+                            code.text.trim(),
+                          );
+                          if (!mounted) return;
+                          code.clear();
+                          number.clear();
+                          challenge = null;
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Teléfono de prueba verificado'),
+                            ),
+                          );
+                        }),
+                        child: const Text('Confirmar código'),
+                      ),
+                      TextButton(
+                        onPressed: () => setState(() {
+                          challenge = null;
+                          code.clear();
+                        }),
+                        child: const Text('Reiniciar verificación'),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+              if (!busy && notice == null && rows.isEmpty)
+                Text(
+                  widget.offers
+                      ? 'No hay oportunidades disponibles para tu perfil.'
+                      : 'Aún no tenés solicitudes',
+                ),
+              ...rows.map(card),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

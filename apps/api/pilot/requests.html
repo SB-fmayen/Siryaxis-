@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es-GT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Solicitudes · Siryaxis</title>
+    <link rel="stylesheet" href="./provider.css" />
+    <script type="module" src="./requests.js"></script>
+  </head>
+  <body>
+    <header>
+      <a href="http://127.0.0.1:3000/">← Directorio</a
+      ><a href="./">Mi sesión</a>
+    </header>
+    <main>
+      <h1>Solicitudes de servicio</h1>
+      <p>
+        Usá solo datos ficticios. La dirección y las fotos son privadas. Al
+        publicar, los proveedores elegibles verán el servicio, el municipio, el
+        horario y la descripción.
+      </p>
+      <p id="message" role="status"></p>
+      <p>
+        Para publicar, vinculá un teléfono ficticio +502 desde
+        <a href="./">Mi sesión</a>. Elegí una fecha futura dentro de los
+        próximos 180 días. Podés crear diez borradores en 24 horas.
+      </p>
+      <button id="refresh" type="button">Actualizar</button>
+      <section>
+        <h2>Nuevo borrador</h2>
+        <form id="create">
+          <label>Servicio<select id="service" required></select></label>
+          <label
+            >Municipio de atención<select id="place" required></select
+          ></label>
+          <label
+            >Fecha y hora de Guatemala<input
+              id="time"
+              type="datetime-local"
+              required
+          /></label>
+          <label
+            >Descripción sin dirección ni contacto<textarea
+              id="description"
+              required
+              minlength="8"
+              maxlength="600"
+              rows="3"
+              placeholder="Ej. Reparar una fuga en el lavamanos"
+            ></textarea>
+          </label>
+          <label
+            >Dirección privada de prueba<input
+              id="address"
+              required
+              minlength="5"
+              maxlength="180"
+              autocomplete="off"
+              placeholder="Ej. Casa ficticia 27"
+          /></label>
+          <button>Guardar borrador privado</button>
+        </form>
+      </section>
+      <h2>Mis solicitudes</h2>
+      <div id="mine"></div>
+      <h2 id="opportunities">Oportunidades para mi perfil</h2>
+      <p>
+        Solo se muestran trabajos vigentes que coinciden con tus servicios y
+        cobertura. Necesitás verificación y membresía vigentes.
+      </p>
+      <div id="offers"></div>
+    </main>
+  </body>
+</html>
