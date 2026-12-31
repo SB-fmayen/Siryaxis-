@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 const routes = new Map([
+  ["directory", "/api/v1/directory"],
   ["departments", "/api/v1/departments"],
   ["municipalities", "/api/v1/municipalities"],
   ["categories", "/api/v1/categories"],
@@ -28,12 +29,17 @@ export async function GET(
         .join("; ");
       if (cookie) headers.set("cookie", cookie);
     }
-    const result = await fetch("http://127.0.0.1:3001" + route, {
-      headers,
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(5000),
-    });
+    const result = await fetch(
+      "http://127.0.0.1:3001" +
+        route +
+        (kind === "directory" ? request.nextUrl.search : ""),
+      {
+        headers,
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(5000),
+      },
+    );
     return new Response(result.body, {
       status: result.status,
       headers: {

@@ -65,6 +65,92 @@
         ]
       }
     },
+    "/api/v1/directory/locations": {
+      "get": {
+        "operationId": "DirectoryController_locations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LocalCategory"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Directorio local"
+        ]
+      }
+    },
+    "/api/v1/directory": {
+      "get": {
+        "operationId": "DirectoryController_search",
+        "parameters": [
+          {
+            "name": "provider",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "municipality",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryPage"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Directorio local"
+        ]
+      }
+    },
     "/api/v1/provider/me/membership": {
       "get": {
         "operationId": "MembershipController_current",
@@ -1856,7 +1942,7 @@
   "info": {
     "title": "Siryaxis API",
     "description": "",
-    "version": "1.9.0",
+    "version": "1.10.0",
     "contact": {}
   },
   "tags": [],
@@ -1875,6 +1961,81 @@
       }
     },
     "schemas": {
+      "LocalCategory": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "municipality": {
+            "type": "string"
+          },
+          "department": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "municipality",
+          "department",
+          "slug",
+          "category"
+        ]
+      },
+      "Listing": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "category",
+          "description",
+          "coverage"
+        ]
+      },
+      "DirectoryPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Listing"
+            }
+          },
+          "more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ]
+      },
       "ReceiptSummary": {
         "type": "object",
         "properties": {

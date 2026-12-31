@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 
 import 'provider_models.dart';
+import 'discovery.dart';
 
 typedef Department = ({String code, String name});
 typedef Municipality = ({String code, String name, String departmentCode});
@@ -148,6 +149,36 @@ class LocalApi {
           .toList(),
     );
   }).toList();
+
+  Future<DirectoryPage> directory(
+    String code,
+    String category,
+    String query,
+    int page,
+  ) async {
+    final params = Uri(
+      queryParameters: {
+        'municipality': code,
+        if (category != 'Todos') 'category': category,
+        if (query.trim().isNotEmpty) 'q': query.trim(),
+        'page': '$page',
+      },
+    );
+    final data =
+        await _get('directory?${params.query}') as Map<String, dynamic>;
+    final items = (data['items'] as List)
+        .map(
+          (row) => ProviderProfile(
+            row['id'] as String,
+            row['name'] as String,
+            row['category'] as String,
+            (row['coverage'] as List).cast<String>(),
+            row['description'] as String,
+          ),
+        )
+        .toList();
+    return (items: items, more: data['more'] as bool);
+  }
 
   Future<Catalog> loadCatalog() async {
     final result = await Future.wait([

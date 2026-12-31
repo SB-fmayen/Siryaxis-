@@ -11,6 +11,29 @@ import 'package:siryaxis/membership_screen.dart';
 class FakeLocalApi extends LocalApi {
   FakeLocalApi({this.currentRole = LocalRole.client});
   final LocalRole currentRole;
+  bool failSearch = false;
+  @override
+  Future<DirectoryPage> directory(
+    String code,
+    String category,
+    String query,
+    int page,
+  ) async {
+    if (failSearch) {
+      failSearch = false;
+      throw StateError('Sin conexión');
+    }
+    const sample = ProviderProfile('agua', 'Agua en Orden', 'Plomería', [
+      'Amatitlán',
+    ], 'Reparación desde Q150.00 por hora');
+    return (
+      items: code == '0135' && category != 'limpieza' && page == 1
+          ? [sample]
+          : <ProviderProfile>[],
+      more: false,
+    );
+  }
+
   ProviderDraft? capturedProfile;
   Verification? currentVerification;
   String state = 'pendiente';
@@ -213,24 +236,6 @@ void main() {
     expect(find.text('Administración del catálogo'), findsOneWidget);
     expect(find.text('Plomería'), findsOneWidget);
   });
-  test('cobertura, elegibilidad y búsqueda', () {
-    expect(findProviders('Amatitlán', 'Todos', '').map((p) => p.id), [
-      'volta',
-      'agua',
-      'roble',
-    ]);
-    expect(findProviders('Villa Nueva', 'Todos', '').map((p) => p.id), [
-      'volta',
-      'roble',
-      'clara',
-    ]);
-    expect(
-      findProviders('Amatitlán', 'Plomería', 'PLOMERIA').map((p) => p.id),
-      ['agua'],
-    );
-    expect(findProviders('Amatitlán', 'Limpieza', ''), isEmpty);
-  });
-
   testWidgets('recorrido móvil de búsqueda, perfil, borrador y proveedor', (
     tester,
   ) async {
@@ -238,15 +243,10 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(SiryaxisApp(api: FakeLocalApi()));
+    final api = FakeLocalApi()..failSearch = true;
+    await tester.pumpWidget(SiryaxisApp(api: api));
     await tester.pumpAndSettle();
     expect(find.text('Siryaxis'), findsOneWidget);
-    final status = find.byType(DropdownButtonFormField<DemoState>);
-    await tester.ensureVisible(status);
-    await tester.tap(status);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Error').last);
-    await tester.pumpAndSettle();
     expect(find.text('No pudimos cargar los servicios'), findsOneWidget);
     final retry = find.text('Reintentar');
     await tester.ensureVisible(retry);
@@ -269,7 +269,7 @@ void main() {
     await tester.ensureVisible(profile);
     await tester.tap(profile);
     await tester.pumpAndSettle();
-    expect(find.text('Verificación aprobada (demo)'), findsOneWidget);
+    expect(find.text('Verificación aprobada'), findsOneWidget);
     await tester.tap(find.text('Crear borrador de prueba'));
     await tester.pumpAndSettle();
     expect(find.text('Mis solicitudes'), findsOneWidget);

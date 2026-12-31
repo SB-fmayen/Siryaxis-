@@ -1,6 +1,6 @@
 # Perfil de proveedor T10
 
-El perfil del proveedor es un borrador privado vinculado al UID autenticado de la cuenta activa. Cada cuenta conserva su capacidad como cliente. La verificación, membresía y elegibilidad pública se incorporarán en T11–T12 y T14.
+El perfil editable es un borrador privado vinculado al UID autenticado de la cuenta activa. Cada cuenta conserva su capacidad como cliente. Desde T14 el [directorio de prueba](DIRECTORY.md) muestra únicamente los campos autorizados de proveedores elegibles.
 
 ## Datos
 

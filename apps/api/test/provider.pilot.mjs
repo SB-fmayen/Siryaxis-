@@ -164,12 +164,129 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
     assert.equal(paid.body.payments.lastReceipt.currency, "GTQ");
     assert.equal(paid.body.payments.discrepancies, 0);
     assert.equal(paid.body.eligible, false);
+    const directory = "/api/v1/directory";
+    const search = async (filters = {}) =>
+      (
+        await check(
+          api
+            .get(directory)
+            .query({ municipality: "0136", provider: first.id, ...filters }),
+          200,
+        )
+      ).body;
+    const empty = { items: [], more: false };
+    assert.deepEqual(await search(), empty);
+    await check(api.get(directory), 400);
+    for (const invalid of [
+      { page: "0" },
+      { municipality: "01" },
+      { category: "x' OR true" },
+      { provider: "otro" },
+      { q: "x".repeat(81) },
+      { ownerUid: a.uid },
+    ])
+      await check(
+        api.get(directory).query({ municipality: "0136", ...invalid }),
+        400,
+      );
     await check(simulate(a, { ...month, requestId: randomUUID() }), 409);
     await owner.query(
       "INSERT INTO siryaxis.verification_case(provider_id,request_id,consent_version,status,reviewer_uid,expires_at) VALUES($1,$2,'verificacion-demo-v1','aprobado',$3,now()+interval '1 year')",
       [first.id, randomUUID(), b.uid],
     );
     assert.equal((await membership()).eligible, true);
+    const visible = await search({ category: "plomeria", q: "SINTETICO" });
+    assert.equal(visible.items.length, 1);
+    const [listing] = visible.items;
+    assert.deepEqual(Object.keys(listing).sort(), [
+      "category",
+      "coverage",
+      "description",
+      "id",
+      "name",
+    ]);
+    assert.equal(listing.name, input.displayName);
+    assert.match(listing.description, /Q150\.00 por hora/);
+    assert.equal(listing.coverage.length, 2);
+    assert.deepEqual(await search({ municipality: "0135" }), empty);
+    assert.deepEqual(await search({ municipality: "0201" }), visible);
+    assert.deepEqual(await search({ category: "limpieza" }), empty);
+    assert.deepEqual(await search({ page: "2" }), empty);
+    assert.deepEqual(await search({ q: "%" }), empty);
+    await owner.query(
+      "UPDATE siryaxis.client_account SET status='suspendida' WHERE uid=$1",
+      [a.uid],
+    );
+    assert.deepEqual(await search(), empty);
+    await owner.query(
+      "UPDATE siryaxis.client_account SET status='activa' WHERE uid=$1",
+      [a.uid],
+    );
+    await owner.query(
+      "UPDATE siryaxis.verification_case SET expires_at=now() WHERE provider_id=$1",
+      [first.id],
+    );
+    assert.deepEqual(await search(), empty);
+    await owner.query(
+      "UPDATE siryaxis.verification_case SET expires_at=now()+interval '1 year' WHERE provider_id=$1",
+      [first.id],
+    );
+    const batch = "Piloto-" + randomUUID();
+    const temporary = Array.from({ length: 11 }, () => randomUUID());
+    uids.push(...temporary);
+    await owner.transaction(async (manager) => {
+      await manager.query(
+        "INSERT INTO siryaxis.client_account(uid,terms_version) SELECT uid,'demo-v1' FROM unnest($1::text[]) uid",
+        [temporary],
+      );
+      await manager.query(
+        "INSERT INTO siryaxis.provider_profile(owner_uid,display_name,bio,base_municipality_code) SELECT uid,$2,'Solo privado','0135' FROM unnest($1::text[]) uid",
+        [temporary, batch],
+      );
+      await manager.query(
+        `INSERT INTO siryaxis.provider_coverage(provider_id,municipality_code,travel_fee_centavos)
+       SELECT id,'0136',0 FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::text[])`,
+        [temporary],
+      );
+      await manager.query(
+        `INSERT INTO siryaxis.provider_offer(provider_id,service_id,price_from_centavos,pricing_unit,modality)
+       SELECT id,$2,5000,'hora','presencial' FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::text[])`,
+        [temporary, serviceId],
+      );
+      await manager.query(
+        `INSERT INTO siryaxis.verification_case(provider_id,request_id,consent_version,status,reviewer_uid,expires_at)
+       SELECT id,gen_random_uuid(),'verificacion-demo-v1','aprobado',$2,now()+interval '1 day' FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::text[])`,
+        [temporary, b.uid],
+      );
+      await manager.query(
+        `INSERT INTO siryaxis.membership_event(provider_id,request_id,action,starts_at,ends_at,months,receipt_era)
+       SELECT id,gen_random_uuid(),'mes',now(),now()+interval '1 month',1,false FROM siryaxis.provider_profile WHERE owner_uid=ANY($1::text[])`,
+        [temporary],
+      );
+    });
+    const batchPage = async (page) =>
+      (
+        await check(
+          api.get(directory).query({ municipality: "0136", q: batch, page }),
+          200,
+        )
+      ).body;
+    const start = await batchPage(1);
+    const end = await batchPage(2);
+    assert.equal(start.items.length, 10);
+    assert.equal(start.more, true);
+    assert.equal(end.items.length, 1);
+    assert.equal(end.more, false);
+    const ids = [...start.items, ...end.items].map((item) => item.id);
+    assert.equal(new Set(ids).size, 11);
+    assert.deepEqual(ids, [...ids].sort());
+    const locations = (await check(api.get(directory + "/locations"), 200))
+      .body;
+    assert.ok(
+      locations.some(
+        (item) => item.code === "0136" && item.slug === "plomeria",
+      ),
+    );
     const cancel = {
       action: "cancelar",
       requestId: randomUUID(),
@@ -178,6 +295,7 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
     const cancelled = (await check(simulate(a, cancel), 200)).body;
     assert.equal(cancelled.status, "cancelada");
     assert.equal(cancelled.eligible, true);
+    assert.deepEqual(await search(), visible);
     assert.equal(cancelled.endsAt, paid.body.endsAt);
     const renewed = (
       await check(
@@ -196,6 +314,7 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       [first.id, renewed.version],
     );
     assert.equal((await membership()).status, "vencida");
+    assert.deepEqual(await search(), empty);
     assert.equal((await membership()).eligible, false);
     const [history] = await owner.query(
       "SELECT count(*)::int AS events,sum(amount_centavos)::int AS total FROM siryaxis.membership_event WHERE provider_id=$1",
@@ -247,6 +366,7 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
     assert.equal(fullyReturned.payments.discrepancies, 0);
     assert.equal(fullyReturned.payments.refundable, false);
     assert.equal(fullyReturned.eligible, false);
+    assert.deepEqual(await search(), empty);
     await check(
       simulate(a, {
         ...refund,
@@ -260,6 +380,7 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       "UPDATE siryaxis.verification_case SET status='revocado',expires_at=null WHERE provider_id=$1",
       [first.id],
     );
+    assert.deepEqual(await search(), empty);
     assert.equal((await membership()).eligible, false);
     assert.deepEqual(first.coverage, input.coverage);
     assert.deepEqual(first.offers, input.offers);

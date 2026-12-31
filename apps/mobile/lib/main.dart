@@ -63,18 +63,45 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
           .firstOrNull
           ?.name ??
       'tu municipio';
-  static const demoPlaces = {
-    '0101': 'Ciudad de Guatemala',
-    '0135': 'Amatitlán',
-    '0136': 'Villa Nueva',
-  };
   late final api = widget.api ?? LocalApi();
   Catalog? catalog;
   DemoState catalogState = DemoState.loading;
   LocalRole role = LocalRole.guest;
   List<Category>? adminCategories;
   bool adminError = false;
-  DemoState demoState = DemoState.normal;
+  DemoState directoryState = DemoState.loading;
+  int requestNumber = 0;
+  int page = 1;
+  bool more = false;
+  List<ProviderProfile> results = [];
+  Future<void> loadDirectory([int target = 1]) async {
+    final request = ++requestNumber;
+    setState(() {
+      page = target;
+      directoryState = DemoState.loading;
+      results = [];
+      more = false;
+    });
+    try {
+      final response = await api.directory(
+        municipalityCode,
+        category,
+        query,
+        target,
+      );
+      if (!mounted || request != requestNumber) return;
+      setState(() {
+        results = response.items;
+        more = response.more;
+        directoryState = DemoState.normal;
+      });
+    } catch (_) {
+      if (mounted && request == requestNumber) {
+        setState(() => directoryState = DemoState.error);
+      }
+    }
+  }
+
   final search = TextEditingController();
   final drafts = <Draft>[];
 
@@ -94,6 +121,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
         catalog = data;
         catalogState = DemoState.normal;
       });
+      await loadDirectory();
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -208,7 +236,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                'Perfil ficticio · ${provider.category}',
+                'Perfil de prueba · ${provider.category}',
                 style: const TextStyle(
                   color: green,
                   fontWeight: FontWeight.bold,
@@ -219,9 +247,9 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
               const SizedBox(height: 12),
               Text('Cobertura: ${provider.coverage.join(', ')}'),
               const SizedBox(height: 12),
-              const StatusLabel('Verificación aprobada (demo)'),
+              const StatusLabel('Verificación aprobada'),
               const SizedBox(height: 6),
-              const StatusLabel('Membresía activa (demo)'),
+              const StatusLabel('Membresía activa'),
               const SizedBox(height: 12),
               Text(
                 'Creá un borrador de prueba para $place. No se registra dirección ni se contacta al proveedor.',
@@ -341,22 +369,15 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
     ),
   );
 
+  void submitSearch() {
+    query = search.text;
+    loadDirectory();
+  }
+
   List<Widget> explore() {
     final activeCategories =
         catalog?.categories.where((item) => item.active).toList() ??
         <Category>[];
-    final demoPlace = demoPlaces[municipalityCode];
-    final results = demoPlace == null
-        ? <ProviderProfile>[]
-        : findProviders(demoPlace, 'Todos', query)
-              .where(
-                (provider) => activeCategories.any(
-                  (item) =>
-                      item.name == provider.category &&
-                      (category == 'Todos' || category == item.slug),
-                ),
-              )
-              .toList();
     return [
       ClipRRect(
         borderRadius: BorderRadius.circular(20),
@@ -436,12 +457,11 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             ? null
             : (value) {
                 if (value != null) {
-                  setState(() {
-                    department = value;
-                    municipalityCode = catalog!.municipalities
-                        .firstWhere((place) => place.departmentCode == value)
-                        .code;
-                  });
+                  department = value;
+                  municipalityCode = catalog!.municipalities
+                      .firstWhere((place) => place.departmentCode == value)
+                      .code;
+                  loadDirectory();
                 }
               },
       ),
@@ -465,30 +485,25 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
         onChanged: catalog == null
             ? null
             : (value) {
-                if (value != null) setState(() => municipalityCode = value);
+                if (value != null) {
+                  municipalityCode = value;
+                  loadDirectory();
+                }
               },
       ),
       const SizedBox(height: 10),
       TextField(
         controller: search,
+        maxLength: 80,
         decoration: const InputDecoration(
           labelText: '¿Qué necesitás?',
-          hintText: 'Ej. reparar una fuga',
+          hintText: 'Servicio o proveedor',
           prefixIcon: Icon(Icons.search),
         ),
-        onSubmitted: (_) => setState(() {
-          query = search.text;
-          demoState = DemoState.normal;
-        }),
+        onSubmitted: (_) => submitSearch(),
       ),
       const SizedBox(height: 10),
-      FilledButton(
-        onPressed: () => setState(() {
-          query = search.text;
-          demoState = DemoState.normal;
-        }),
-        child: const Text('Buscar'),
-      ),
+      FilledButton(onPressed: submitSearch, child: const Text('Buscar')),
       const SizedBox(height: 22),
       const SectionTitle('Explorar categorías'),
       const SizedBox(height: 10),
@@ -515,10 +530,10 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
                     (item) => ChoiceChip(
                       label: Text(item.name),
                       selected: category == item.slug,
-                      onSelected: (_) => setState(() {
+                      onSelected: (_) {
                         category = item.slug;
-                        demoState = DemoState.normal;
-                      }),
+                        loadDirectory();
+                      },
                     ),
                   )
                   .toList(),
@@ -538,34 +553,19 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
       SectionTitle('Profesionales en $municipality'),
       Semantics(
         liveRegion: true,
-        child: Text(switch (demoState) {
+        child: Text(switch (directoryState) {
           DemoState.normal =>
-            '${results.length} ${results.length == 1 ? 'resultado' : 'resultados'} · Perfiles ficticios',
+            '${results.length} ${results.length == 1 ? 'resultado' : 'resultados'} · Página $page',
           DemoState.loading => 'Buscando servicios…',
           DemoState.error => 'No se pudo cargar el directorio',
         }),
       ),
       const SizedBox(height: 10),
-      DropdownButtonFormField<DemoState>(
-        initialValue: demoState,
-        isExpanded: true,
-        key: ValueKey(demoState),
-        decoration: const InputDecoration(labelText: 'Estado de prueba'),
-        items: const [
-          DropdownMenuItem(value: DemoState.normal, child: Text('Normal')),
-          DropdownMenuItem(value: DemoState.loading, child: Text('Carga')),
-          DropdownMenuItem(value: DemoState.error, child: Text('Error')),
-        ],
-        onChanged: (value) {
-          if (value != null) setState(() => demoState = value);
-        },
-      ),
-      const SizedBox(height: 12),
       if (catalogState != DemoState.normal)
         const Text(
           'Seleccioná un municipio cuando esté disponible el catálogo.',
         )
-      else if (demoState == DemoState.loading)
+      else if (directoryState == DemoState.loading)
         const Card(
           child: Padding(
             padding: EdgeInsets.all(24),
@@ -580,21 +580,21 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             ),
           ),
         )
-      else if (demoState == DemoState.error)
+      else if (directoryState == DemoState.error)
         FeedbackCard(
           title: 'No pudimos cargar los servicios',
           action: 'Reintentar',
-          onPressed: () => setState(() => demoState = DemoState.normal),
+          onPressed: () => loadDirectory(page),
         )
       else if (results.isEmpty)
         FeedbackCard(
           title: 'No encontramos servicios para esta búsqueda',
           action: 'Limpiar búsqueda',
-          onPressed: () => setState(() {
+          onPressed: () {
             category = 'Todos';
             search.clear();
-            query = '';
-          }),
+            submitSearch();
+          },
         )
       else
         ...results.map(
@@ -602,6 +602,22 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
             provider: provider,
             onOpen: () => openProfile(provider),
           ),
+        ),
+      if (directoryState == DemoState.normal && (page > 1 || more))
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            if (page > 1)
+              TextButton(
+                onPressed: () => loadDirectory(page - 1),
+                child: const Text('Anterior'),
+              ),
+            if (more)
+              TextButton(
+                onPressed: () => loadDirectory(page + 1),
+                child: const Text('Siguiente'),
+              ),
+          ],
         ),
     ];
   }
@@ -865,7 +881,7 @@ class ProviderCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text('Cubre ${provider.coverage.join(' · ')}'),
           const SizedBox(height: 10),
-          const StatusLabel('✓ Verificado · demo'),
+          const StatusLabel('✓ Verificado · piloto'),
           const SizedBox(height: 6),
           TextButton(
             onPressed: onOpen,

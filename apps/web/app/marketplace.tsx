@@ -1,11 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import {
-  findProviders,
-  type Municipality as DemoMunicipality,
-  type Provider,
-} from "./discovery";
+import { directoryQuery, type DirectoryPage, type Provider } from "./discovery";
 import {
   loadAdminCatalog,
   loadCatalog,
@@ -22,11 +19,6 @@ const categoryIcons: Record<string, string> = {
   Carpintería: "🪚",
   Reparación: "🛠",
 };
-const demoPlaces: Readonly<Record<string, DemoMunicipality>> = {
-  "0101": "Ciudad de Guatemala",
-  "0135": "Amatitlán",
-  "0136": "Villa Nueva",
-};
 const loginUrl = "http://127.0.0.1:3001/piloto/";
 type View = "explore" | "requests" | "provider" | "admin";
 type DemoState = "normal" | "loading" | "error";
@@ -42,14 +34,14 @@ function ProviderCard({
   return (
     <article className="provider-card">
       <div className={`service-icon ${provider.id}`} aria-hidden="true">
-        {categoryIcons[provider.category]}
+        {categoryIcons[provider.category] ?? "✦"}
       </div>
       <div className="provider-body">
         <p className="eyebrow">{provider.category}</p>
         <h3>{provider.name}</h3>
         <p>{provider.description}</p>
         <p className="coverage">Cubre {provider.coverage.join(" · ")}</p>
-        <span className="verified">✓ Verificado · demo</span>
+        <span className="verified">✓ Verificado · piloto</span>
       </div>
       <button
         type="button"
@@ -81,24 +73,14 @@ export default function Marketplace() {
   const [revision, setRevision] = useState(0);
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
-  const [demoState, setDemoState] = useState<DemoState>("normal");
+  const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<Provider | null>(null);
   const [drafts, setDrafts] = useState<RequestDraft[]>([]);
   const municipality =
     catalog?.municipalities.find((place) => place.code === municipalityCode)
       ?.name ?? "tu municipio";
-  const selectedPlace = demoPlaces[municipalityCode];
   const availableCategories =
     catalog?.categories.filter((item) => item.active) ?? [];
-  const results = selectedPlace
-    ? findProviders(selectedPlace, "Todos", query).filter((provider) =>
-        availableCategories.some(
-          (item) =>
-            item.name === provider.category &&
-            (category === "Todos" || item.slug === category),
-        ),
-      )
-    : [];
   const dialog = useRef<HTMLDialogElement>(null);
   const main = useRef<HTMLElement>(null);
 
@@ -153,7 +135,7 @@ export default function Marketplace() {
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setQuery(input);
-    setDemoState("normal");
+    setRefresh((r) => r + 1);
   }
   function openProvider(provider: Provider) {
     setSelected(provider);
@@ -283,9 +265,10 @@ export default function Marketplace() {
                   <label>
                     ¿Qué necesitás?
                     <input
+                      maxLength={80}
                       value={input}
                       onChange={(event) => setInput(event.target.value)}
-                      placeholder="Ej. reparar una fuga"
+                      placeholder="Servicio o proveedor"
                     />
                   </label>
                   <button className="primary light" type="submit">
@@ -330,7 +313,7 @@ export default function Marketplace() {
                       key={item.slug}
                       onClick={() => {
                         setCategory(item.slug);
-                        setDemoState("normal");
+                        setRefresh((r) => r + 1);
                       }}
                     >
                       <span className="category-icon" aria-hidden="true">
@@ -352,82 +335,35 @@ export default function Marketplace() {
             <section
               className="section results"
               aria-labelledby="results-heading"
-              aria-busy={demoState === "loading"}
             >
               <div className="section-heading">
                 <div>
-                  <p className="eyebrow">Directorio de ejemplo</p>
+                  <p className="eyebrow">Directorio local</p>
                   <h2 id="results-heading">Profesionales en {municipality}</h2>
-                  <p className="muted" aria-live="polite">
-                    {demoState === "normal"
-                      ? `${results.length} ${results.length === 1 ? "resultado" : "resultados"} · Perfiles ficticios`
-                      : demoState === "loading"
-                        ? "Buscando servicios…"
-                        : "No se pudo cargar el directorio"}
-                  </p>
                 </div>
-                <label className="state-control">
-                  Estado de prueba
-                  <select
-                    value={demoState}
-                    onChange={(event) =>
-                      setDemoState(event.target.value as DemoState)
-                    }
-                  >
-                    <option value="normal">Normal</option>
-                    <option value="loading">Carga</option>
-                    <option value="error">Error</option>
-                  </select>
-                </label>
+                <Link className="text-button" href="/directorio">
+                  Explorar por municipio →
+                </Link>
               </div>
-              {catalogState !== "normal" ? (
-                <div className="feedback">
-                  {catalogState === "loading"
-                    ? "Cargando catálogo territorial…"
-                    : "Conectá la API local y reintentá."}
-                </div>
-              ) : demoState === "loading" ? (
-                <div className="feedback" role="status">
-                  <span className="spinner" aria-hidden="true" /> Buscando
-                  profesionales…
-                </div>
-              ) : demoState === "error" ? (
-                <div className="feedback" role="alert">
-                  <h3>No pudimos cargar los servicios</h3>
-                  <p>Volvé a intentarlo.</p>
-                  <button
-                    className="primary"
-                    onClick={() => setDemoState("normal")}
-                  >
-                    Reintentar
-                  </button>
-                </div>
-              ) : results.length === 0 ? (
-                <div className="feedback">
-                  <h3>No encontramos servicios para esta búsqueda</h3>
-                  <p>Probá otra categoría o municipio.</p>
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      setCategory("Todos");
-                      setInput("");
-                      setQuery("");
-                    }}
-                  >
-                    Limpiar búsqueda
-                  </button>
-                </div>
-              ) : (
-                <div className="provider-grid">
-                  {results.map((provider) => (
-                    <ProviderCard
-                      key={provider.id}
-                      provider={provider}
-                      onOpen={() => openProvider(provider)}
-                    />
-                  ))}
-                </div>
-              )}
+              <Directory
+                key={JSON.stringify([
+                  municipalityCode,
+                  category,
+                  query,
+                  refresh,
+                  view,
+                ])}
+                municipalityCode={municipalityCode}
+                category={category}
+                query={query}
+                catalogState={catalogState}
+                openProvider={openProvider}
+                clear={() => {
+                  setCategory("Todos");
+                  setInput("");
+                  setQuery("");
+                }}
+              />
             </section>
           </>
         )}
@@ -606,15 +542,15 @@ export default function Marketplace() {
             >
               ×
             </button>
-            <p className="eyebrow">Perfil ficticio · {selected.category}</p>
+            <p className="eyebrow">Perfil de prueba · {selected.category}</p>
             <h2 id="profile-title">{selected.name}</h2>
             <p>{selected.description}</p>
             <p>
               <strong>Cobertura</strong> {selected.coverage.join(", ")}
             </p>
             <div className="profile-status">
-              <span className="verified">✓ Verificación aprobada (demo)</span>
-              <span className="verified">Membresía activa (demo)</span>
+              <span className="verified">✓ Verificación aprobada</span>
+              <span className="verified">Membresía activa</span>
             </div>
             <h3>Solicitar servicio</h3>
             <p>
@@ -628,5 +564,115 @@ export default function Marketplace() {
         )}
       </dialog>
     </div>
+  );
+}
+function Directory({
+  municipalityCode,
+  category,
+  query,
+  catalogState,
+  openProvider,
+  clear,
+}: {
+  municipalityCode: string;
+  category: string;
+  query: string;
+  catalogState: DemoState;
+  openProvider: (provider: Provider) => void;
+  clear: () => void;
+}) {
+  const [page, setPage] = useState(1);
+  const [revision, retry] = useState(0);
+  const url =
+    "/local-data/directory?" +
+    directoryQuery(municipalityCode, category, query, page);
+  const [response, setResponse] = useState<{
+    url: string;
+    revision: number;
+    data: DirectoryPage | null;
+  }>();
+  useEffect(() => {
+    if (catalogState !== "normal") return;
+    const controller = new AbortController();
+    fetch(url, { cache: "no-store", signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error();
+        const data: DirectoryPage = await res.json();
+        if (!controller.signal.aborted) setResponse({ url, revision, data });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setResponse({ url, revision, data: null });
+      });
+    return () => controller.abort();
+  }, [url, revision, catalogState]);
+  const data =
+    response?.url === url && response.revision === revision
+      ? response.data
+      : undefined;
+  const demoState =
+    data === undefined ? "loading" : data === null ? "error" : "normal";
+  const results = data?.items ?? [];
+  return (
+    <>
+      <p className="muted" aria-live="polite">
+        {demoState === "normal"
+          ? `${results.length} ${results.length === 1 ? "resultado" : "resultados"} · Página ${page}`
+          : demoState === "loading"
+            ? "Buscando servicios…"
+            : "No se pudo cargar el directorio"}
+      </p>
+      {catalogState !== "normal" ? (
+        <div className="feedback">
+          {catalogState === "loading"
+            ? "Cargando catálogo territorial…"
+            : "Conectá la API local y reintentá."}
+        </div>
+      ) : demoState === "loading" ? (
+        <div className="feedback" role="status">
+          <span className="spinner" aria-hidden="true" /> Buscando
+          profesionales…
+        </div>
+      ) : demoState === "error" ? (
+        <div className="feedback" role="alert">
+          <h3>No pudimos cargar los servicios</h3>
+          <p>Volvé a intentarlo.</p>
+          <button className="primary" onClick={() => retry((r) => r + 1)}>
+            Reintentar
+          </button>
+        </div>
+      ) : results.length === 0 ? (
+        <div className="feedback">
+          <h3>No encontramos servicios para esta búsqueda</h3>
+          <p>Probá otra categoría o municipio.</p>
+          <button className="primary" onClick={clear}>
+            Limpiar búsqueda
+          </button>
+        </div>
+      ) : (
+        <div className="provider-grid">
+          {results.map((provider) => (
+            <ProviderCard
+              key={provider.id}
+              provider={provider}
+              onOpen={() => openProvider(provider)}
+            />
+          ))}
+        </div>
+      )}
+
+      <nav aria-label="Páginas del directorio">
+        {page > 1 && (
+          <button className="text-button" onClick={() => setPage(page - 1)}>
+            ← Anterior
+          </button>
+        )}
+        {data?.more && (
+          <button className="text-button" onClick={() => setPage(page + 1)}>
+            Siguiente →
+          </button>
+        )}
+      </nav>
+    </>
   );
 }

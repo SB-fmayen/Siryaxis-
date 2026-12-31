@@ -1,26 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findProviders } from "../app/discovery.ts";
+import { directoryQuery } from "../app/discovery.ts";
 import { loadCatalog, loadSession } from "../app/local-catalog.ts";
 
-test("muestra únicamente perfiles verificados y activos con cobertura", () => {
-  assert.deepEqual(
-    findProviders("Amatitlán", "Todos", "").map(({ id }) => id),
-    ["volta", "agua", "roble"],
+test("envía códigos de cobertura, categoría y página, con texto literal", () => {
+  assert.equal(
+    directoryQuery("0201", "Todos", "", 1),
+    "municipality=0201&page=1",
   );
-  assert.deepEqual(
-    findProviders("Villa Nueva", "Todos", "").map(({ id }) => id),
-    ["volta", "roble", "clara"],
+  assert.equal(
+    directoryQuery("0136", "plomeria", " Agua & Sol ", 2),
+    "municipality=0136&page=2&category=plomeria&q=Agua+%26+Sol",
   );
-});
-
-test("filtra categoría y búsqueda sin distinguir acentos y mayúsculas", () => {
-  assert.deepEqual(
-    findProviders("Amatitlán", "Plomería", "PLOMERIA").map(({ id }) => id),
-    ["agua"],
-  );
-  assert.deepEqual(findProviders("Amatitlán", "Limpieza", ""), []);
-  assert.deepEqual(findProviders("Amatitlán", "Todos", "sin coincidencia"), []);
 });
 
 test("consulta el catálogo y el rol desde las rutas locales; falla sin datos o permiso verificado", async (t) => {
