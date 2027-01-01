@@ -14,12 +14,12 @@ const amounts = [
 ];
 const money = (cents) =>
   "Q" + Math.floor(cents / 100) + "." + String(cents % 100).padStart(2, "0");
-function cents(raw) {
+function cents(raw, max = 10000000) {
   const match = /^(0|[1-9][0-9]{0,5})(?:[.,]([0-9]{1,2}))?$/.exec(raw.trim());
   if (!match) throw new Error("Usá quetzales con hasta dos decimales.");
   const value =
     Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0"));
-  if (value > 10000000) throw new Error("Máximo Q100,000 por rubro.");
+  if (value > max) throw new Error("El máximo es " + money(max) + ".");
   return value;
 }
 function quoteCard(q, provider) {
@@ -48,12 +48,27 @@ function quoteCard(q, provider) {
         "Servicio: " + clock.format(new Date(q.scheduledAt)) + " · Guatemala",
       ),
     );
-    if (q.status !== "retirada")
+    if (!["retirada", "aceptada", "cerrada"].includes(q.status))
       card.append(
         button("Retirar cotización", () =>
           call(quotes + "/" + q.id + "/withdraw", "PUT"),
         ),
       );
+  } else if (available) {
+    card.append(
+      button("Aceptar por " + money(q.total), async () => {
+        if (
+          window.confirm(
+            "¿Contratar a " +
+              q.provider +
+              " por " +
+              money(q.total) +
+              " simulados? Las demás ofertas se cerrarán.",
+          )
+        )
+          await call(quotes + "/" + q.id + "/accept", "POST");
+      }),
+    );
   }
   return card;
 }
@@ -140,6 +155,7 @@ window.addEventListener("pagehide", () => {
   get("mine").replaceChildren();
   get("offers").replaceChildren();
   get("submitted").replaceChildren();
+  get("agenda").replaceChildren();
   get("create").reset();
   pending = null;
 });
@@ -159,6 +175,17 @@ async function call(url, method = "GET", body) {
     cache: "no-store",
     redirect: "error",
   });
+  if (
+    !res.ok &&
+    (url.startsWith("/api/v1/bookings") || url.endsWith("/accept"))
+  ) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(
+      typeof error.message === "string"
+        ? error.message
+        : "Actualizá la agenda y revisá la sesión.",
+    );
+  }
   if (!res.ok)
     throw new Error(
       {
@@ -246,12 +273,12 @@ function render(box, rows, own, sent) {
           button("Publicar solicitud", () => call(base + "/publish", "PUT")),
         );
       }
-      if (row.status !== "cancelada")
+      if (["publicada", "borrador"].includes(row.status))
         card.append(
           button("Cancelar solicitud", () => call(base + "/cancel", "PUT")),
         );
     }
-    if (own && row.status === "publicada") {
+    if (own && ["publicada", "asignada"].includes(row.status)) {
       const comparison = document.createElement("div");
       const compare = node("button", "Comparar cotizaciones");
       compare.type = "button";
@@ -264,7 +291,7 @@ function render(box, rows, own, sent) {
             node(
               "p",
               list.length
-                ? "Vigentes primero, de menor a mayor total. Solo comparación."
+                ? "Vigentes primero, de menor a mayor total."
                 : "Todavía no recibiste cotizaciones.",
             ),
           );
@@ -289,6 +316,127 @@ function render(box, rows, own, sent) {
     box.append(card);
   }
 }
+function bookingCard(row) {
+  const card = document.createElement("section");
+  card.append(
+    node("h3", row.service + " · " + row.provider),
+    node("p", clock.format(new Date(row.scheduledAt)) + " · Guatemala"),
+    node("strong", money(row.total) + " · " + row.status.replaceAll("_", " ")),
+  );
+  const panel = document.createElement("div");
+  const detail = node("button", "Ver visita");
+  const url = "/api/v1/bookings/" + row.id;
+  detail.onclick = async () => {
+    panel.replaceChildren();
+    detail.disabled = true;
+    try {
+      const b = await call(url);
+      const visit = ["programada", "en_curso"].includes(b.status);
+      const client = b.role === "cliente";
+      panel.append(
+        node(
+          "p",
+          "Cotización original: " +
+            money(b.originalTotal) +
+            " · " +
+            b.conditions,
+        ),
+      );
+      if (b.address)
+        panel.append(node("p", "Dirección de la visita: " + b.address));
+      if (b.pending !== null)
+        panel.append(
+          node(
+            "p",
+            "Precio propuesto: " +
+              money(b.pending) +
+              " · Pendiente de aprobación",
+          ),
+        );
+      function change(label, action, values = () => ({})) {
+        panel.append(
+          button(label, async () => {
+            const extra = values();
+            if (!extra) return;
+            const result = await call(url + "/transitions", "POST", {
+              action,
+              version: b.version,
+              ...extra,
+            });
+            if (result.pin)
+              window.alert(
+                "PIN de llegada: " +
+                  result.pin +
+                  ". Mostralo al proveedor al llegar.",
+              );
+          }),
+        );
+      }
+      if (b.status === "programada") {
+        if (client) change("Generar PIN de llegada", "pin");
+        else
+          change("Confirmar llegada con PIN", "llegar", () => {
+            const pin = window.prompt(
+              "PIN de seis dígitos que muestra el cliente",
+            );
+            return pin ? { pin } : null;
+          });
+      }
+      if (visit && !client && b.pending === null)
+        change("Proponer nuevo precio", "proponer", () => {
+          const raw = window.prompt("Nuevo total simulado en quetzales");
+          if (!raw) return null;
+          const reason = window.prompt(
+            "Motivo: materiales, alcance o traslado",
+            "alcance",
+          );
+          return reason ? { total: cents(raw, 40000000), reason } : null;
+        });
+      if (visit && client && b.pending !== null) {
+        change("Aprobar " + money(b.pending), "aprobar", () => ({
+          total: b.pending,
+        }));
+        change("Rechazar precio propuesto", "rechazar");
+      }
+      if (!client && b.status === "en_curso" && b.pending === null)
+        change("Marcar trabajo terminado", "terminar");
+      if (client && b.status === "por_confirmar")
+        change("Confirmar finalización", "confirmar");
+      if (visit)
+        change("Cancelar visita", "cancelar", () =>
+          window.confirm("¿Cancelar esta visita?") ? {} : null,
+        );
+      if (visit || b.status === "por_confirmar")
+        change("Abrir disputa", "disputar", () =>
+          window.confirm("¿Pasar esta visita a disputa?") ? {} : null,
+        );
+      const history = document.createElement("details");
+      history.append(node("summary", "Historial de la visita"));
+      for (const event of b.history)
+        history.append(
+          node(
+            "p",
+            clock.format(new Date(event.at)) +
+              " · " +
+              event.actor +
+              " · " +
+              event.action.replaceAll("_", " ") +
+              " · " +
+              event.reason +
+              " · " +
+              money(event.total),
+          ),
+        );
+      panel.append(history);
+    } catch (error) {
+      panel.replaceChildren(node("p", error.message));
+    } finally {
+      detail.disabled = false;
+    }
+  };
+  card.append(detail, panel);
+  return card;
+}
 async function run(action, warning) {
   if (busy) return;
   busy = true;
@@ -299,11 +447,15 @@ async function run(action, warning) {
   try {
     if (action) await action();
     warning = null;
-    const [sent, mine, offers] = await Promise.all([
+    const [sent, mine, offers, agenda] = await Promise.all([
       call(quotes),
       call(path),
       call(path + "/opportunities"),
+      call("/api/v1/bookings"),
     ]);
+    get("agenda").replaceChildren(...agenda.map(bookingCard));
+    if (!agenda.length)
+      get("agenda").append(node("p", "Todavía no tenés visitas contratadas."));
     render(get("mine"), mine, true);
     render(get("offers"), offers, false, sent);
     get("submitted").replaceChildren(...sent.map((q) => quoteCard(q, true)));
@@ -319,6 +471,7 @@ async function run(action, warning) {
     get("mine").replaceChildren();
     get("offers").replaceChildren();
     get("submitted").replaceChildren();
+    get("agenda").replaceChildren();
     get("message").textContent =
       error instanceof TypeError
         ? "Revisá la conexión local y actualizá."

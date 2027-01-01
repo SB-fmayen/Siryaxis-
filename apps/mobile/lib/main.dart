@@ -631,7 +631,7 @@ class _MarketplaceScreenState extends State<MarketplaceScreen> {
   List<Widget> requests() => [
     const SectionTitle('Mis solicitudes'),
     const Text(
-      'La dirección y las fotos quedan privadas. Solo usá datos de prueba.',
+      'Las fotos son solo tuyas. El proveedor contratado verá la dirección durante la visita programada o en curso. Usá datos de prueba.',
     ),
     if (role == LocalRole.guest)
       TextButton(

@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { verifyBookings } from "./bookings-flow.mjs";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { NestFactory } from "@nestjs/core";
@@ -452,6 +453,23 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       )
     ).json();
     const sms = verificationCodes.find((x) => x.sessionInfo === sessionInfo);
+    const accountInfo = await phoneAction("lookup", {
+      idToken: b.token.slice(7),
+    });
+    await phoneAction("sendOobCode", {
+      requestType: "VERIFY_EMAIL",
+      idToken: b.token.slice(7),
+    });
+    const codes = await (
+      await fetch(emulator + "/emulator/v1/projects/demo-siryaxis/oobCodes")
+    ).json();
+    const emailCheck = codes.oobCodes.find(
+      (item) =>
+        item.email === accountInfo.users[0].email &&
+        item.requestType === "VERIFY_EMAIL",
+    );
+    assert.ok(emailCheck);
+    await phoneAction("update", { oobCode: emailCheck.oobCode });
     const linked = await phoneAction("signInWithPhoneNumber", {
       sessionInfo,
       code: sms.code,
@@ -641,6 +659,26 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       (await check(authorize(api.get(quotes), person), 200)).body;
     assert.deepEqual(await sent(a), [q1.body]);
     assert.deepEqual(await sent(competitor), [rivalItem]);
+    await verifyBookings({
+      api,
+      owner,
+      client,
+      a,
+      competitor,
+      outsider,
+      first,
+      rival,
+      order,
+      create,
+      check,
+      authorize,
+      requests,
+      quotes,
+      sendQuote,
+      proposal,
+      photoInput,
+      paidThrough,
+    });
     await check(withdraw(competitor), 404);
     await Promise.all([check(withdraw(a), 204), check(withdraw(a), 204)]);
     assert.equal((await check(sendQuote(), 200)).body.status, "retirada");
@@ -655,8 +693,8 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
       "vencida",
     ]);
     await check(
-      authorize(api.put(quotes + "/" + rivalItem.id + "/accept"), client),
-      404,
+      authorize(api.post(quotes + "/" + rivalItem.id + "/accept"), client),
+      409,
     );
     const anotherService = categories
       .flatMap((category) => category.services)
@@ -918,6 +956,14 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
     try {
       if (owner.isInitialized && uids.length)
         await owner.transaction(async (manager) => {
+          await manager.query(
+            "DELETE FROM siryaxis.booking_event WHERE booking_id IN (SELECT b.id FROM siryaxis.booking b JOIN siryaxis.service_request r ON r.id=b.request_id WHERE r.owner_uid=ANY($1::varchar[]))",
+            [uids],
+          );
+          await manager.query(
+            "DELETE FROM siryaxis.booking WHERE request_id IN (SELECT id FROM siryaxis.service_request WHERE owner_uid=ANY($1::varchar[]))",
+            [uids],
+          );
           await manager.query(
             "DELETE FROM siryaxis.quote_withdrawal WHERE quote_id IN (SELECT q.id FROM siryaxis.quote q JOIN siryaxis.service_request r ON r.id=q.request_id WHERE r.owner_uid=ANY($1::varchar[]))",
             [uids],

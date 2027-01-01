@@ -9,13 +9,13 @@ const quoteAmounts = {
   'taxes': 'Impuestos',
 };
 
-int? parsePrice(String raw) {
+int? parsePrice(String raw, {int max = 10000000}) {
   final parts = RegExp(r'^(0|[1-9][0-9]{0,5})(?:[.,]([0-9]{1,2}))?$')
       .firstMatch(raw.trim());
   if (parts == null) return null;
   final value =
       int.parse(parts[1]!) * 100 + int.parse((parts[2] ?? '').padRight(2, '0'));
-  return value > 10000000 ? null : value;
+  return value > max ? null : value;
 }
 
 String quetzales(int value) =>
@@ -67,7 +67,8 @@ class QuoteCard extends StatelessWidget {
               "Vence: ${quoteDate(item['expiresAt'] as String)} · Guatemala",
             ),
             Text(item['conditions'] as String),
-            if (withdraw != null)
+            if (withdraw != null &&
+                !['aceptada', 'cerrada', 'retirada'].contains(state))
               TextButton(
                 onPressed: withdraw,
                 child: const Text("Retirar cotización"),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'local_api.dart';
 import 'quotes.dart';
+import 'bookings.dart';
 
 class RequestsScreen extends StatefulWidget {
   const RequestsScreen({
@@ -193,7 +194,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
   Future<void> compare(String id) async {
     final items = await widget.api.quotes(requestId: id);
     if (!mounted) return;
-    await showModalBottomSheet<void>(
+    final selected = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
@@ -206,11 +207,16 @@ class _RequestsScreenState extends State<RequestsScreen> {
                 'Comparar cotizaciones',
                 style: Theme.of(ctx).textTheme.titleLarge,
               ),
-              const Text(
-                'Vigentes primero, por total ascendente. Solo comparación en GTQ.',
-              ),
+              const Text('Vigentes primero, por total ascendente en GTQ.'),
               if (items.isEmpty) const Text('Aún no recibiste cotizaciones.'),
-              for (final item in items) QuoteCard(item: item),
+              for (final item in items) ...[
+                QuoteCard(item: item),
+                if (item['comparable'] == true)
+                  OutlinedButton(
+                    onPressed: () => Navigator.pop(ctx, item['id'] as String),
+                    child: Text("Elegir a ${item['provider']}"),
+                  ),
+              ],
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
                 child: const Text('Cerrar'),
@@ -220,6 +226,30 @@ class _RequestsScreenState extends State<RequestsScreen> {
         ),
       ),
     );
+    if (selected == null || !mounted) return;
+    final q = items.firstWhere((item) => item['id'] == selected);
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Confirmar contratación'),
+        content: Text(
+          "¿Contratar a ${q['provider']} por ${quetzales(q['total'] as int)} simulados? Las demás ofertas se cerrarán.",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Volver'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Contratar'),
+          ),
+        ],
+      ),
+    );
+    if (agreed == true) {
+      await widget.api.bookingAction('quotes/$selected/accept');
+    }
   }
 
   Future<void> quote(Map<String, dynamic> row) async {
@@ -258,7 +288,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
                   child: const Text('Cotizar en GTQ'),
                 ),
             if (!widget.offers) ...[
-              if (row['status'] == 'publicada')
+              if (['publicada', 'asignada'].contains(row['status']))
                 OutlinedButton(
                   onPressed: () => refresh(() => compare(id)),
                   child: const Text('Comparar cotizaciones'),
@@ -293,7 +323,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
                   child: const Text('Publicar solicitud'),
                 ),
               ],
-              if (row['status'] != 'cancelada')
+              if (['publicada', 'borrador'].contains(row['status']))
                 TextButton(
                   onPressed: () =>
                       refresh(() => widget.api.changeRequest(id, 'cancel')),
@@ -326,6 +356,16 @@ class _RequestsScreenState extends State<RequestsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              OutlinedButton.icon(
+                icon: const Icon(Icons.calendar_today),
+                label: const Text('Mi agenda de visitas'),
+                onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => BookingsScreen(api: widget.api),
+                  ),
+                ),
+              ),
               if (busy) const LinearProgressIndicator(),
               if (notice != null)
                 Semantics(liveRegion: true, child: Text(notice!)),
@@ -335,7 +375,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
                 )
               else ...[
                 const Text(
-                  'Solo datos de prueba. La dirección y las fotos son privadas. Al publicar se comparte el servicio, municipio, horario y descripción con proveedores elegibles. Máximo 10 solicitudes en 24 horas y hasta 180 días de anticipación.',
+                  'Usá datos ficticios. Al publicar compartís servicio, municipio, horario y descripción. El proveedor contratado verá la dirección durante la visita programada o en curso. Las fotos son solo tuyas. Máximo 10 solicitudes en 24 horas y hasta 180 días de anticipación.',
                 ),
                 ExpansionTile(
                   title: const Text('Nueva solicitud'),

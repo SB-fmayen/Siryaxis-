@@ -352,8 +352,9 @@ export default function Marketplace() {
             <p className="eyebrow">Tu actividad</p>
             <h1>Mis solicitudes</h1>
             <p>
-              Guardá tu solicitud en privado y publicala cuando esté lista. La
-              dirección y las fotos quedan solo para vos.
+              Las fotos quedan solo para vos. Al contratar, el proveedor elegido
+              podrá ver la dirección mientras la visita esté programada o en
+              curso.
             </p>
             <a
               className="primary"

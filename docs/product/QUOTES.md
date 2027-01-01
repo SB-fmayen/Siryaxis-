@@ -7,7 +7,7 @@
 3. Como titular, abrí **Mis solicitudes → Comparar cotizaciones**. Se ven primero las vigentes de menor a mayor importe. El primer desempate es por fecha de emisión y el segundo por identificador. Revisá los cuatro rubros, las condiciones, el proveedor y la vigencia, además del total.
 4. Como proveedor, buscá **Mis cotizaciones enviadas** y retirá la oferta. Volvé a comparar desde la cuenta del titular. La retirada se conserva en el historial de la solicitud. El proveedor ve las últimas cien ofertas propias sin retirar, aunque haya perdido elegibilidad.
 
-La comparación es una instantánea. Volvé a consultar después de una retirada, una cancelación o un cambio de vigencia. Las fotos y la dirección quedan con el cliente. El filtro de texto puede omitir referencias indirectas, por lo que se requieren condiciones de prueba. El piloto no acepta ofertas ni mueve fondos.
+La comparación es una instantánea. Volvé a consultar después de una retirada, una cancelación o un cambio de vigencia. Las cotizaciones omiten fotos y dirección. Usá condiciones sintéticas porque el filtro puede omitir referencias indirectas. Para aceptar, consultá la [guía de contratación](BOOKINGS.md).
 
 ## Reglas del contrato 1.12.0
 
@@ -16,4 +16,4 @@ La comparación es una instantánea. Volvé a consultar después de una retirada
 - Una propuesta por perfil y solicitud durante el piloto, con un máximo de cien envíos en 24 horas por perfil. Repetir una operación idéntica sobre una solicitud publicada conserva el identificador y devuelve el estado actual. Un cambio de importes con la misma clave o un segundo envío para la misma solicitud devuelve 409. La retirada deja la propuesta original intacta y no abre otra plaza de envío.
 - `GET /api/v1/quotes` muestra solo las ofertas propias sin retirar. `GET /api/v1/quotes/request/{id}` requiere ser titular de la solicitud. El comparador distingue vigente, vencida, retirada y no disponible. Si se cancela la solicitud o se pierde elegibilidad, una oferta todavía dentro del plazo deja de ser comparable. Si vuelve la elegibilidad antes del vencimiento, la oferta vuelve a estar disponible salvo retirada o cancelación.
 - `PUT /api/v1/quotes/{id}/withdraw` admite reintentos únicamente del emisor. Guardar y retirar no requieren modificar ni borrar los importes originales. Los términos se presentan como texto. La respuesta omite el identificador de operación, el UID de la cuenta, la dirección y las fotos.
-- La futura contratación de T17 tendrá que consultar otra vez la elegibilidad y el reloj dentro de su transacción. El indicador `comparable` de la pantalla sirve solamente para informar al cliente.
+- Al aceptar, el servidor comprueba la elegibilidad y el reloj dentro de la transacción. La oferta elegida queda aceptada y las demás disponibles se cierran.

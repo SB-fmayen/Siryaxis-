@@ -256,7 +256,8 @@ export class RequestsController {
       const current = await this.lock(tx, uid, id);
       const next = action === "publish" ? "publicada" : "cancelada";
       if (current === next) return;
-      if (current === "cancelada") throw new ConflictException();
+      if (current === "cancelada" || current === "asignada")
+        throw new ConflictException();
       if (action === "publish") {
         if (!/^\+502\d{8}$/.test(req.providerOwner?.phone_number ?? ""))
           throw new ForbiddenException(

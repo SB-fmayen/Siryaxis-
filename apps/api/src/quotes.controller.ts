@@ -60,7 +60,16 @@ class Quote extends OmitType(QuoteInput, ["operationId"] as const) {
   @ApiProperty({ type: "integer" }) total!: number;
   @ApiProperty() issuedAt!: Date;
   @ApiProperty() scheduledAt!: Date;
-  @ApiProperty({ enum: ["vigente", "vencida", "retirada", "no_disponible"] })
+  @ApiProperty({
+    enum: [
+      "vigente",
+      "vencida",
+      "retirada",
+      "no_disponible",
+      "aceptada",
+      "cerrada",
+    ],
+  })
   status!: string;
   @ApiProperty() comparable!: boolean;
 }
@@ -245,10 +254,16 @@ export class QuotesController {
   ) {
     await this.run(req, async (tx, uid) => {
       const [own] = await tx.query<{ id: string }[]>(
-        `SELECT q.id FROM siryaxis.quote q JOIN siryaxis.provider_profile p ON p.id=q.provider_id WHERE q.id=$1 AND p.owner_uid=$2`,
+        `SELECT r.id FROM siryaxis.quote q JOIN siryaxis.provider_profile p ON p.id=q.provider_id JOIN siryaxis.service_request r ON r.id=q.request_id WHERE q.id=$1 AND p.owner_uid=$2 FOR UPDATE OF r`,
         [id, uid],
       );
       if (!own) throw new NotFoundException();
+      const [assigned] = await tx.query<{ id: string }[]>(
+        "SELECT id FROM siryaxis.booking WHERE request_id=$1 AND NOT EXISTS (SELECT 1 FROM siryaxis.quote_withdrawal WHERE quote_id=$2)",
+        [own.id, id],
+      );
+      if (assigned)
+        throw new ConflictException("La solicitud ya fue asignada.");
       await tx.query(
         "INSERT INTO siryaxis.quote_withdrawal(quote_id) VALUES($1) ON CONFLICT DO NOTHING",
         [id],

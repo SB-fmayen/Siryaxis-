@@ -14,6 +14,8 @@ import { SandboxReceipts1797768009000 } from "./migrations/1797768009000-sandbox
 import { ServiceRequests1797768010000 } from "./migrations/1797768010000-service-requests.js";
 import { Quotes1797768011000 } from "./migrations/1797768011000-quotes.js";
 
+import { Bookings1797768012000 } from "./migrations/1797768012000-bookings.js";
+
 type DatabaseRole = "app" | "owner";
 
 export function databaseOptions(role: DatabaseRole): DataSourceOptions {
@@ -58,6 +60,7 @@ export function databaseOptions(role: DatabaseRole): DataSourceOptions {
       SandboxReceipts1797768009000,
       ServiceRequests1797768010000,
       Quotes1797768011000,
+      Bookings1797768012000,
     ],
     migrationsTransactionMode: "all",
     connectTimeoutMS: 2000,

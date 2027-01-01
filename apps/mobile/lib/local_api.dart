@@ -421,6 +421,40 @@ class LocalApi {
     }
   }
 
+  Future<List<Map<String, dynamic>>> bookings() async =>
+      ((await _get('bookings', token: _requireToken())) as List)
+          .cast<Map<String, dynamic>>();
+  Future<Map<String, dynamic>> booking(String id) async => (await _get(
+    'bookings/${Uri.encodeComponent(id)}',
+    token: _requireToken(),
+  )) as Map<String, dynamic>;
+  Future<Map<String, dynamic>> bookingAction(
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    final result = await _request(
+      'POST',
+      _api + path,
+      token: _requireToken(),
+      body: body,
+    );
+    if (result.status != 200) {
+      throw StateError(
+        result.status == 403
+            ? 'Revisá el permiso, el correo verificado y el teléfono +502.'
+            : 'Acción no disponible. Actualizá la visita y verificá el estado o el PIN.',
+      );
+    }
+    return result.body as Map<String, dynamic>;
+  }
+
+  Future<void> requestBookingEmail() async {
+    await _identityRequest('v1/accounts:sendOobCode', {
+      'requestType': 'VERIFY_EMAIL',
+      'idToken': _requireToken(),
+    });
+  }
+
   Future<void> withdrawQuote(String id) async {
     final response = await _request(
       'PUT',

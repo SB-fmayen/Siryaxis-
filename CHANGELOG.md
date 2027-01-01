@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- T17. Agenda de visitas en web y Android. El cliente contrata una cotización, aprueba ajustes en GTQ simulados y confirma la finalización. La llegada usa un PIN de un solo uso.
+
 - T16. Cotizaciones de prueba en GTQ para web y Android. El titular compara importes por rubro, vigencia y condiciones. Solo el emisor puede retirar la oferta.
 
 - T15. Solicitudes en web y Android con borradores privados, horario de Guatemala, fotos del titular, publicación y cancelación. Los proveedores elegibles ven oportunidades por servicio y cobertura.

@@ -114,6 +114,15 @@ form.addEventListener("submit", async (event) => {
       password,
       returnSecureToken: true,
     });
+    if (event.submitter?.value === "verify-email" && result.idToken) {
+      await identityRequest("v1/accounts:sendOobCode", {
+        requestType: "VERIFY_EMAIL",
+        idToken: result.idToken,
+      });
+      status.textContent =
+        "Abrí el enlace de verificación del Firebase Emulator local y volvé a ingresar.";
+      return;
+    }
     const accept = register || form.elements.terms.checked;
     if (result.mfaPendingCredential) {
       const enrollment = result.mfaInfo?.find((item) => item.phoneInfo);
