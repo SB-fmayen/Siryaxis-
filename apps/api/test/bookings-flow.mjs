@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { verifyCommunication } from "./communication-flow.mjs";
 import { randomUUID } from "node:crypto";
 
 export async function verifyBookings({
+  outbox,
   api,
   owner,
   client,
@@ -179,6 +181,7 @@ export async function verifyBookings({
     "UPDATE siryaxis.membership_event SET ends_at=now()+interval '1 month' WHERE provider_id=$1 AND seq=(SELECT max(seq) FROM siryaxis.membership_event WHERE provider_id=$1)",
     [[first.id, rival.id][winner]],
   );
+  const sharedVisits = [];
   for (const [action, finalState] of [
     ["cancelar", "cancelada"],
     ["disputar", "disputada"],
@@ -200,6 +203,7 @@ export async function verifyBookings({
     await check(accept(q.id), 409);
     await paidThrough(1);
     const visitId = (await check(accept(q.id), 200)).body.id;
+    sharedVisits.push(visitId);
     let version = 1;
     if (action === "cancelar") {
       const issue = () =>
@@ -223,4 +227,14 @@ export async function verifyBookings({
     assert.equal(view.status, finalState);
     assert.equal(view.address, null);
   }
+  await verifyCommunication({
+    api,
+    check,
+    authorize,
+    outbox,
+    client,
+    provider: a,
+    outsider,
+    visits: sharedVisits,
+  });
 }

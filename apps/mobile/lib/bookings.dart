@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'local_api.dart';
+import 'communication.dart';
 import 'quotes.dart';
 
 class BookingsScreen extends StatefulWidget {
@@ -164,6 +165,15 @@ class _BookingsState extends State<BookingsScreen> {
     );
   }
 
+  void openCommunication([String? id]) {
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CommunicationScreen(api: widget.api, bookingId: id),
+      ),
+    );
+  }
+
   List<Widget> detail(Map<String, dynamic> b) {
     final client = b['role'] == 'cliente', status = b['status'];
     final visit = ['programada', 'en_curso'].contains(status);
@@ -178,6 +188,10 @@ class _BookingsState extends State<BookingsScreen> {
       Text("${b['status']} · ${quetzales(b['total'] as int)}"),
       Text(
         "Oferta original: ${quetzales(b['originalTotal'] as int)} · ${b['conditions']}",
+      ),
+      TextButton(
+        onPressed: () => openCommunication(b['id'] as String),
+        child: const Text('Abrir chat de la visita'),
       ),
       if (b['address'] != null) Text("Dirección de la visita: ${b['address']}"),
       if (b['pending'] != null)
@@ -223,6 +237,11 @@ class _BookingsState extends State<BookingsScreen> {
     appBar: AppBar(
       title: const Text('Mi agenda de visitas'),
       actions: [
+        IconButton(
+          tooltip: "Mis avisos",
+          icon: const Icon(Icons.notifications),
+          onPressed: () => openCommunication(),
+        ),
         IconButton(
           tooltip: 'Actualizar',
           onPressed: busy ? null : () => load(id: selected?['id'] as String?),

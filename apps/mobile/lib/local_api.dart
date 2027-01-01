@@ -448,6 +448,42 @@ class LocalApi {
     return result.body as Map<String, dynamic>;
   }
 
+  Future<Map<String, dynamic>> communication(
+    String? bookingId, {
+    String? before,
+  }) async {
+    final path = bookingId == null
+        ? 'notifications'
+        : 'bookings/${Uri.encodeComponent(bookingId)}/conversation';
+    final result = await _get(
+      path + (before == null ? '' : '?before=${Uri.encodeComponent(before)}'),
+      token: _requireToken(),
+    );
+    return result as Map<String, dynamic>;
+  }
+
+  Future<void> postCommunication(
+    String bookingId,
+    String action,
+    Map<String, dynamic> body,
+  ) async {
+    final result = await _request(
+      'POST',
+      '${_api}bookings/${Uri.encodeComponent(bookingId)}/$action',
+      token: _requireToken(),
+      body: body,
+    );
+    if (result.status != 200) {
+      throw StateError(switch (result.status) {
+        403 => 'El envío entre estas cuentas está bloqueado o la cuenta está inactiva.',
+        400 =>
+          'Revisá el texto de prueba. Omití direcciones, contacto y códigos.',
+        429 => 'Esperá un minuto antes de volver a enviar.',
+        _ => 'No se pudo completar la acción. Actualizá la conversación.',
+      });
+    }
+  }
+
   Future<void> requestBookingEmail() async {
     await _identityRequest('v1/accounts:sendOobCode', {
       'requestType': 'VERIFY_EMAIL',

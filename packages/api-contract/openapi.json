@@ -652,6 +652,224 @@
         ]
       }
     },
+    "/api/v1/bookings/{id}/conversation": {
+      "get": {
+        "operationId": "CommunicationController_chat",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Conversation"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Comunicación del piloto"
+        ]
+      }
+    },
+    "/api/v1/bookings/{id}/messages": {
+      "post": {
+        "operationId": "CommunicationController_send",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendMessage"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Comunicación del piloto"
+        ]
+      }
+    },
+    "/api/v1/bookings/{id}/block": {
+      "post": {
+        "operationId": "CommunicationController_block",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlockState"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Comunicación del piloto"
+        ]
+      }
+    },
+    "/api/v1/bookings/{id}/reports": {
+      "post": {
+        "operationId": "CommunicationController_report",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Comunicación del piloto"
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "CommunicationController_inbox",
+        "parameters": [
+          {
+            "name": "before",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inbox"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "__Host-siryaxis": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Comunicación del piloto"
+        ]
+      }
+    },
     "/api/v1/directory/locations": {
       "get": {
         "operationId": "DirectoryController_locations",
@@ -2529,7 +2747,7 @@
   "info": {
     "title": "Siryaxis API",
     "description": "",
-    "version": "1.13.0",
+    "version": "1.14.0",
     "contact": {}
   },
   "tags": [],
@@ -3049,6 +3267,182 @@
         "required": [
           "action",
           "version"
+        ]
+      },
+      "ChatMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "text": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "mine",
+          "text",
+          "at"
+        ]
+      },
+      "Report": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "acoso",
+              "fraude",
+              "seguridad",
+              "otro"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "id",
+          "at"
+        ]
+      },
+      "Conversation": {
+        "type": "object",
+        "properties": {
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            }
+          },
+          "before": {
+            "type": "string",
+            "nullable": true
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Report"
+            }
+          }
+        },
+        "required": [
+          "messages",
+          "before",
+          "blocked",
+          "reports"
+        ]
+      },
+      "SendMessage": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "operationId",
+          "text"
+        ]
+      },
+      "Receipt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "BlockState": {
+        "type": "object",
+        "properties": {
+          "blocked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "blocked"
+        ]
+      },
+      "ReportInput": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "acoso",
+              "fraude",
+              "seguridad",
+              "otro"
+            ]
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "Notice": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "bookingId": {
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "bookingId",
+          "at"
+        ]
+      },
+      "Inbox": {
+        "type": "object",
+        "properties": {
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            }
+          },
+          "before": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "notices",
+          "before"
         ]
       },
       "LocalCategory": {

@@ -1,4 +1,6 @@
 import { Module } from "@nestjs/common";
+import { CommunicationController } from "./communication/communication.controller.js";
+import { NotificationOutbox } from "./communication/notification-outbox.js";
 import { BookingsController } from "./bookings.controller.js";
 import { RequestsController } from "./requests.controller.js";
 import { QuotesController } from "./quotes.controller.js";
@@ -33,6 +35,7 @@ import { EvidenceRetention } from "./verification/evidence-retention.js";
     RequestsController,
     QuotesController,
     BookingsController,
+    CommunicationController,
     DirectoryController,
     MembershipController,
     HealthController,
@@ -50,6 +53,7 @@ import { EvidenceRetention } from "./verification/evidence-retention.js";
     ProviderService,
     VerificationService,
     EvidenceRetention,
+    NotificationOutbox,
     CatalogService,
     DatabaseService,
     AccountsService,

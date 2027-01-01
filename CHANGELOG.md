@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- T18. Chat por visita en web y Android, avisos privados dentro del piloto, bloqueo entre dos cuentas y comprobantes de reporte a soporte.
+
 - T17. Agenda de visitas en web y Android. El cliente contrata una cotización, aprueba ajustes en GTQ simulados y confirma la finalización. La llegada usa un PIN de un solo uso.
 
 - T16. Cotizaciones de prueba en GTQ para web y Android. El titular compara importes por rubro, vigencia y condiciones. Solo el emisor puede retirar la oferta.

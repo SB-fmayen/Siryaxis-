@@ -16,6 +16,8 @@ import { Quotes1797768011000 } from "./migrations/1797768011000-quotes.js";
 
 import { Bookings1797768012000 } from "./migrations/1797768012000-bookings.js";
 
+import { Communication1797768013000 } from "./migrations/1797768013000-communication.js";
+
 type DatabaseRole = "app" | "owner";
 
 export function databaseOptions(role: DatabaseRole): DataSourceOptions {
@@ -61,6 +63,7 @@ export function databaseOptions(role: DatabaseRole): DataSourceOptions {
       ServiceRequests1797768010000,
       Quotes1797768011000,
       Bookings1797768012000,
+      Communication1797768013000,
     ],
     migrationsTransactionMode: "all",
     connectTimeoutMS: 2000,

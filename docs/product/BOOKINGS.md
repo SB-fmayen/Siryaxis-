@@ -13,3 +13,5 @@
 - `GET /api/v1/bookings` devuelve las últimas cien citas por horario de las dos funciones de la cuenta. `GET /api/v1/bookings/{id}` entrega el detalle a los participantes, incluido el historial con actor por rol, fecha, razón y precios. El servidor conserva el identificador del actor para auditoría.
 - `POST /api/v1/bookings/{id}/transitions` exige versión y acción. Un cambio con una versión anterior devuelve 409 sin repetir el efecto. Actualizá la agenda después de un conflicto. Al aprobar se exige además el total exacto propuesto. El historial conserva la cotización original y cada cambio en orden.
 - Para repetir la prueba local, ejecutá las migraciones del entorno de prueba y el recorrido de `apps/api/test/provider.pilot.mjs` con Firebase Auth Emulator configurado para `demo-siryaxis`. La prueba usa identidades ficticias y limpia sus registros al terminar.
+
+Desde el detalle de la visita podés abrir el [chat y los reportes privados](COMMUNICATION.md).

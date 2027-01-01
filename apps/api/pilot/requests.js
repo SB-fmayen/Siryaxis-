@@ -427,7 +427,10 @@ function bookingCard(row) {
               money(event.total),
           ),
         );
-      panel.append(history);
+      const chat = document.createElement("a");
+      chat.href = "./communication.html?visita=" + encodeURIComponent(row.id);
+      chat.textContent = "Abrir chat de la visita";
+      panel.append(history, chat);
     } catch (error) {
       panel.replaceChildren(node("p", error.message));
     } finally {

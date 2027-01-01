@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import { verifyBookings } from "./bookings-flow.mjs";
+import { NotificationOutbox } from "../dist/communication/notification-outbox.js";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { NestFactory } from "@nestjs/core";
@@ -660,6 +661,7 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
     assert.deepEqual(await sent(a), [q1.body]);
     assert.deepEqual(await sent(competitor), [rivalItem]);
     await verifyBookings({
+      outbox: app.get(NotificationOutbox),
       api,
       owner,
       client,
@@ -956,6 +958,22 @@ test("perfiles propios, cobertura múltiple, tarifas, horas y portafolio privado
     try {
       if (owner.isInitialized && uids.length)
         await owner.transaction(async (manager) => {
+          await manager.query(
+            "DELETE FROM siryaxis.notification_outbox WHERE recipient_uid=ANY($1::varchar[])",
+            [uids],
+          );
+          await manager.query(
+            "DELETE FROM siryaxis.chat_message WHERE sender_uid=ANY($1::varchar[])",
+            [uids],
+          );
+          await manager.query(
+            "DELETE FROM siryaxis.chat_report WHERE reporter_uid=ANY($1::varchar[])",
+            [uids],
+          );
+          await manager.query(
+            "DELETE FROM siryaxis.chat_block WHERE blocker=ANY($1::varchar[])",
+            [uids],
+          );
           await manager.query(
             "DELETE FROM siryaxis.booking_event WHERE booking_id IN (SELECT b.id FROM siryaxis.booking b JOIN siryaxis.service_request r ON r.id=b.request_id WHERE r.owner_uid=ANY($1::varchar[]))",
             [uids],
